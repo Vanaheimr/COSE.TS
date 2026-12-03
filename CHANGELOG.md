@@ -8,6 +8,17 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Development
+
+- **The `minimatch` override now starts at `^11.0.7`**, for GHSA-cf2h-pxjq-68xw
+  (CVE-2026-140008): long wildcard patterns compile in quadratic time, a
+  regression of 11.0.0 that 11.0.7 fixes. The override is what kept every copy
+  at 11.0.3, so Dependabot could raise an alert and no pull request; the lock
+  file has 11.0.10 now. `cross-spawn` goes to 7.1.2 alongside, for
+  GHSA-ghv9-86vm-4v8m. Both are reached only through eslint and typedoc, and
+  neither is in the published package. The caveat of 0.11.0 stands: the
+  override holds while `src/` stays flat.
+
 ## [0.15.0] — 2026-11-05
 
 A minor, for either of two reasons. It reads and verifies the countersignature
