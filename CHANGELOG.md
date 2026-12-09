@@ -8,6 +8,13 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-09
+
+A patch for the declarations of 0.16.0, which a project without the Node types
+could not compile against. The code, the API and the dependencies are
+unchanged; every message 0.16.0 wrote, this release writes byte for byte the
+same.
+
 ### Fixed
 
 - **The declarations compile without the Node types again.** 0.16.0 declared
