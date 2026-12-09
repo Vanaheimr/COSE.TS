@@ -8,6 +8,19 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **`@noble/post-quantum` 0.8.0**, the range moving from `^0.7.1` to `^0.8.0`
+  because under 0.x a minor is outside it. It brings ML-DSA up to 15 times
+  faster in signing and 11 times in verifying, by its own measurements, and the
+  noble curves, hashes and ciphers 2.5.0 with it, which the `^2.4.0` ranges
+  already admit. ML-DSA signs byte for byte as before: the deterministic
+  vectors still pass. 0.8.0 throws on an ML-DSA signature of the wrong length
+  where 0.7 returned false, which this package never reaches, because it
+  refuses such a signature by its width before calling noble. No type of
+  `@noble/post-quantum` is part of this package's API, so nothing changes for
+  a caller but the speed.
+
 ### Development
 
 - **The `minimatch` override now starts at `^11.0.7`**, for GHSA-cf2h-pxjq-68xw
