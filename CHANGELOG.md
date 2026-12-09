@@ -8,6 +8,16 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-09
+
+A minor, for two reasons. It adds an algorithm and with it new API: the
+composite of ML-DSA-44 and Ed25519 of RFC 10073, as COSE algorithm −58, which
+draft-ietf-jose-pq-composite-sigs requests and IANA has not registered yet.
+And it refuses what it accepted before: Ed25519 is verified as RFC 8032 says
+and no longer by the laxer rules of ZIP-215, as Styx verifies it. Every message
+0.15.1 wrote, this release writes byte for byte the same, and every signature
+an RFC 8032 signer makes still verifies. The dependencies are unchanged.
+
 ### Added
 
 - **The composite of ML-DSA-44 and Ed25519** [RFC 10073],
