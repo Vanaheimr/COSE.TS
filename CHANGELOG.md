@@ -8,6 +8,15 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+## [0.15.1] — 2026-12-09
+
+A patch: nothing in the API or in what this package accepts or refuses
+changes. It takes `@noble/post-quantum` 0.8.0, whose range moves because under
+0.x a minor is outside the old one, and with it ML-DSA signing and verifying
+several times faster. The codec stays at `^0.12.0`, and every message 0.15.0
+wrote, this release writes byte for byte the same. The development tooling
+leaves behind two advisories that never reached the published package.
+
 ### Changed
 
 - **`@noble/post-quantum` 0.8.0**, the range moving from `^0.7.1` to `^0.8.0`
