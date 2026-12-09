@@ -8,6 +8,37 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Added
+
+- **The composite of ML-DSA-44 and Ed25519** [RFC 10073],
+  id-MLDSA44-Ed25519-SHA512, as COSE algorithm `ML-DSA-44-Ed25519`
+  (`CoseAlgorithms.MLDSA44_Ed25519`) at −58, the identifier
+  draft-ietf-jose-pq-composite-sigs requests. IANA has not registered it yet,
+  and the entry is provisional until it does, as it is in Styx (a6be9f36).
+  Both halves sign `Prefix ‖ Label ‖ len(ctx) ‖ ctx ‖ SHA-512(M)`, ML-DSA with
+  the label as its context and the zero randomness of FIPS 204, Ed25519 as it
+  is; a signature is valid only if both halves are, and the Ed25519 half is
+  checked as RFC 8032 says, without ZIP-215's leniency. A new algorithm family,
+  `composite`.
+- Its COSE key is of key type AKP: `pub` the ML-DSA public key and then the
+  Ed25519 one (1344 bytes), `priv` the ML-DSA seed and then the Ed25519 private
+  key (64 bytes), made by `CoseKey.fromAkpSeed` and `fromAkpPublicKey` as an
+  ML-DSA key is. A composite private key that does not belong to the public key
+  beside it is refused when it is used to sign.
+- Certificates whose key or signature is the composite, OID
+  1.3.6.1.5.5.7.6.39, are read and verified, in `x5chain` as everywhere; its
+  algorithm identifier has to be written with the parameters absent, as
+  RFC 10073 Section 7 says.
+- `src/composite.ts`, exported: `CompositeAlgorithms`, `compositeByName`,
+  `compositeMessageRepresentative`, `compositePublicKeyFor`, `compositeSign`,
+  `compositeVerify` (each with an optional context, for the RFC's vectors),
+  `COMPOSITE_PREFIX` and the type `CompositeParameters`.
+- `tests/composite.test.ts`, against the vectors Styx checks itself with
+  (`tests/composite-vectors.json`): the vector of the RFC's authors — its key,
+  its PKCS#8, its self-signed certificate, its signature with and without a
+  context — and Figure 7 of the draft, a COSE_Sign1 under the key two seeds of
+  zeroes make, read and written again byte for byte.
+
 ## [0.15.1] — 2026-12-09
 
 A patch: nothing in the API or in what this package accepts or refuses

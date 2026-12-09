@@ -26,7 +26,7 @@
 
 import { algorithmFromCbor, algorithmToCbor } from './algorithm.ts';
 import type { CoseAlgorithm }                 from './algorithm.ts';
-import { cbor, decode, DETERMINISTIC,
+import { bytesEqual, cbor, decode, DETERMINISTIC,
          encode }                             from './cbor.ts';
 import type { CborEntry, CborValue }          from './cbor.ts';
 import { curveById, KEY_TYPE_EC2,
@@ -38,9 +38,10 @@ import type { DigestAlgorithm }               from './ecdsa.ts';
 import { eddsaPublicKeyFor }                  from './eddsa.ts';
 import { isEcdhCurve, montgomeryPublicKeyFor } from './ecdh.ts';
 import { CoseError }                          from './errors.ts';
-import { MLDSA_SEED_SIZE, MLDSA_SIZES,
-         mldsaPublicKeyFor }                  from './mldsa.ts';
-import type { MldsaParameterSet }             from './mldsa.ts';
+import { isMldsaParameterSet, MLDSA_SEED_SIZE,
+         MLDSA_SIZES, mldsaPublicKeyFor }     from './mldsa.ts';
+import { compositeByName,
+         compositePublicKeyFor }              from './composite.ts';
 import type { RsaOtherPrime, RsaPrivateKey,
               RsaPublicKey }                 from './rsa.ts';
 
@@ -352,20 +353,23 @@ export class CoseKey {
      * public key does not say which parameter set produced it, so a key that
      * did not name one could not be used, and could not even be identified,
      * since its thumbprint covers the algorithm.
+     *
+     * A composite of ML-DSA and Ed25519 [RFC 10073] is an algorithm key pair
+     * as well, and its private key is the two seeds one after the other: the
+     * 32-byte ML-DSA seed, then the 32-byte Ed25519 private key.
      */
     public static fromAkpSeed(algorithm: CoseAlgorithm,
                               seed:      Uint8Array,
                               parts:     CoseKeyParts = {}): CoseKey {
 
-        if (algorithm.parameterSet === null)
-            throw new CoseError(`The COSE algorithm '${algorithm.name}' is not an algorithm key pair algorithm!`);
+        const sizes = akpSizes(algorithm);
 
-        if (seed.length !== MLDSA_SEED_SIZE)
-            throw new CoseError(`The private key of an algorithm key pair is the seed and must be ${String(MLDSA_SEED_SIZE)} bytes long [RFC 9964], but was ${String(seed.length)} bytes long!`);
+        if (seed.length !== sizes.privateKey)
+            throw new CoseError(privateKeyWidthError(algorithm, seed.length));
 
         return new CoseKey({
             ...empty(KEY_TYPE_AKP, { ...parts, algorithm }),
-            pub:   mldsaPublicKeyFor(algorithm.parameterSet, seed),
+            pub:   akpPublicKeyFor(algorithm, seed),
             priv:  seed,
         });
 
@@ -385,10 +389,7 @@ export class CoseKey {
                                    pub:       Uint8Array,
                                    parts:     CoseKeyParts = {}): CoseKey {
 
-        if (algorithm.parameterSet === null)
-            throw new CoseError(`The COSE algorithm '${algorithm.name}' is not an algorithm key pair algorithm!`);
-
-        const expected = MLDSA_SIZES[algorithm.parameterSet as MldsaParameterSet].publicKey;
+        const expected = akpSizes(algorithm).publicKey;
 
         if (pub.length !== expected)
             throw new CoseError(`The public key of an '${algorithm.name}' algorithm key pair must be ${String(expected)} bytes long, but was ${String(pub.length)} bytes long!`);
@@ -1201,8 +1202,24 @@ export class CoseKey {
             if (this.priv === null)
                 throw new CoseError('This COSE key carries no private key material!');
 
-            if (this.priv.length !== MLDSA_SEED_SIZE)
-                throw new CoseError(`The private key of an algorithm key pair is the seed and must be ${String(MLDSA_SEED_SIZE)} bytes long [RFC 9964], but was ${String(this.priv.length)} bytes long!`);
+            // Without an algorithm the key is read as ML-DSA, whose private
+            // key is the seed, as it always was; an algorithm key pair that
+            // names none cannot sign anyway.
+            const expected = this.algorithm !== null && this.algorithm.family === 'composite'
+                                 ? akpSizes(this.algorithm).privateKey
+                                 : MLDSA_SEED_SIZE;
+
+            if (this.priv.length !== expected)
+                throw new CoseError(this.algorithm !== null && this.algorithm.family === 'composite'
+                                        ? privateKeyWidthError(this.algorithm, this.priv.length)
+                                        : `The private key of an algorithm key pair is the seed and must be ${String(MLDSA_SEED_SIZE)} bytes long [RFC 9964], but was ${String(this.priv.length)} bytes long!`);
+
+            // The two halves of a composite private key have to belong to the
+            // public key beside it, if there is one: a composite whose halves
+            // came from two keys would sign as neither.
+            if (this.algorithm !== null && this.algorithm.family === 'composite' && this.pub !== null &&
+                !bytesEqual(akpPublicKeyFor(this.algorithm, this.priv), this.pub))
+                throw new CoseError('The private key of this COSE key does not belong to its public key!');
 
             return this.priv;
 
@@ -1557,5 +1574,50 @@ function bytesOf(value: CborValue, what: string): Uint8Array {
         throw new CoseError(`${what} must be a byte string!`);
 
     return value.value;
+
+}
+
+
+/**
+ * The widths of the public and of the private key of an algorithm key pair
+ * algorithm: ML-DSA's [RFC 9964], or a composite's [RFC 10073].
+ */
+function akpSizes(algorithm: CoseAlgorithm): { publicKey: number; privateKey: number } {
+
+    if (algorithm.family === 'composite' && algorithm.parameterSet !== null) {
+
+        const composite = compositeByName(algorithm.parameterSet);
+
+        if (composite !== null)
+            return { publicKey: composite.publicKeySize, privateKey: composite.privateKeySize };
+
+    }
+
+    if (algorithm.family === 'mldsa' && algorithm.parameterSet !== null && isMldsaParameterSet(algorithm.parameterSet))
+        return { publicKey: MLDSA_SIZES[algorithm.parameterSet].publicKey, privateKey: MLDSA_SEED_SIZE };
+
+    throw new CoseError(`The COSE algorithm '${algorithm.name}' is not an algorithm key pair algorithm!`);
+
+}
+
+
+/** The public key an algorithm key pair's private key derives. */
+function akpPublicKeyFor(algorithm: CoseAlgorithm, privateKey: Uint8Array): Uint8Array {
+
+    if (algorithm.parameterSet === null)
+        throw new CoseError(`The COSE algorithm '${algorithm.name}' is not an algorithm key pair algorithm!`);
+
+    return algorithm.family === 'composite'
+               ? compositePublicKeyFor(algorithm.parameterSet, privateKey)
+               : mldsaPublicKeyFor    (algorithm.parameterSet, privateKey);
+
+}
+
+
+function privateKeyWidthError(algorithm: CoseAlgorithm, width: number): string {
+
+    return algorithm.family === 'composite'
+               ? `The private key of an '${algorithm.name}' algorithm key pair is the ML-DSA seed and the Ed25519 private key and must be ${String(akpSizes(algorithm).privateKey)} bytes long [RFC 10073, Section 4.2], but was ${String(width)} bytes long!`
+               : `The private key of an algorithm key pair is the seed and must be ${String(MLDSA_SEED_SIZE)} bytes long [RFC 9964], but was ${String(width)} bytes long!`;
 
 }

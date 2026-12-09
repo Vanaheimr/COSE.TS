@@ -27,6 +27,7 @@ import { digest, sign, verify }          from './ecdsa.ts';
 import type { DigestAlgorithm }          from './ecdsa.ts';
 import { eddsaSign, eddsaVerify }        from './eddsa.ts';
 import { mldsaSign, mldsaVerify }        from './mldsa.ts';
+import { compositeSign, compositeVerify } from './composite.ts';
 import { macTag, tagsEqual }             from './hmac.ts';
 import { rsaSign, rsaVerify }            from './rsa.ts';
 import type { RsaPrivateKey, RsaPublicKey,
@@ -38,10 +39,11 @@ import type { RsaPrivateKey, RsaPublicKey,
  *
  * The distinction that earns its place here is what each family is handed.
  * `ecdsa` is given a *digest* of the message, chosen by the algorithm; the
- * pure families `eddsa` and `mldsa` are given the message itself; the two RSA
- * schemes are given the message as well and hash it inside their own padding,
- * where the digest ends up as part of an encoded block rather than as the
- * input. Handing a pure signer a digest produces a signature that is valid for
+ * pure families `eddsa` and `mldsa` are given the message itself; so is
+ * `composite`, which hashes it into the representative both of its components
+ * sign [RFC 10073]; the two RSA schemes are given the message as well and hash
+ * it inside their own padding, where the digest ends up as part of an encoded
+ * block rather than as the input. Handing a pure signer a digest produces a signature that is valid for
  * the digest and that nobody else will ever accept — a failure with no symptom
  * until the day two implementations meet.
  *
@@ -49,7 +51,7 @@ import type { RsaPrivateKey, RsaPublicKey,
  * interchangeable either: a verifier that tries the wrong padding sees a
  * forgery.
  */
-export type AlgorithmFamily = 'ecdsa' | 'eddsa' | 'mldsa' | 'rsapss' | 'rsapkcs1'
+export type AlgorithmFamily = 'ecdsa' | 'eddsa' | 'mldsa' | 'composite' | 'rsapss' | 'rsapkcs1'
                             | 'hmac' | 'aesgcm' | 'chacha20poly1305'
                             | 'keywrap' | 'direct'
                             | 'ecdh-direct' | 'ecdh-keywrap' | 'none';
@@ -76,7 +78,10 @@ export interface CoseAlgorithm {
     /** The curve this algorithm is defined on, or null when it leaves it to the key. */
     readonly curve:        CoseCurve | null;
 
-    /** The ML-DSA parameter set, or null for everything else. */
+    /**
+     * The ML-DSA parameter set, or for a composite of ML-DSA and Ed25519 the
+     * name of the composite [RFC 10073]; null for everything else.
+     */
     readonly parameterSet: string | null;
 
     /**
@@ -183,6 +188,15 @@ export const CoseAlgorithms = {
                        { family: 'mldsa', parameterSet: 'ML-DSA-65', signing: true }),
     MLDSA87: algorithm( -50, 'ML-DSA-87', 'CBOR Object Signing Algorithm for ML-DSA-87',
                        { family: 'mldsa', parameterSet: 'ML-DSA-87', signing: true }),
+
+    // ML-DSA-44 and Ed25519 as one composite [RFC 10073], in COSE as
+    // draft-ietf-jose-pq-composite-sigs has it: key type AKP, the public key
+    // the ML-DSA key and then the Ed25519 one, the private key the ML-DSA
+    // seed and then the Ed25519 key, the empty context. The draft requests
+    // -58; IANA has not registered it yet, and this entry is provisional
+    // until it does.
+    MLDSA44_Ed25519: algorithm( -58, 'ML-DSA-44-Ed25519', 'ML-DSA-44 and Ed25519 composite (requested, draft-ietf-jose-pq-composite-sigs)',
+                       { family: 'composite', parameterSet: 'MLDSA44-Ed25519-SHA512', signing: true }),
 
     // RSA [RFC 8230, RFC 8812]. On no curve either, and with no parameter
     // set: an RSA key is a modulus and some exponents, of key type RSA, at
@@ -373,7 +387,7 @@ function hashOf(value: CoseAlgorithm): DigestAlgorithm {
 function parameterSetOf(value: CoseAlgorithm): string {
 
     if (value.parameterSet === null)
-        throw new CoseError(`The COSE algorithm '${value.name}' does not name an ML-DSA parameter set!`);
+        throw new CoseError(`The COSE algorithm '${value.name}' does not name an ML-DSA parameter set or a composite!`);
 
     return value.parameterSet;
 
@@ -447,6 +461,10 @@ export function signWith(value:       CoseAlgorithm,
         case 'mldsa':
             return mldsaSign(parameterSetOf(value), toBeSigned,
                              oneValue(value, privateKey));
+
+        case 'composite':
+            return compositeSign(parameterSetOf(value), toBeSigned,
+                                 oneValue(value, privateKey));
 
         case 'rsapss':
         case 'rsapkcs1':
@@ -524,6 +542,10 @@ export function verifyWith(value:       CoseAlgorithm,
         case 'mldsa':
             return mldsaVerify(parameterSetOf(value), signature, toBeSigned,
                                oneValue(value, publicKey));
+
+        case 'composite':
+            return compositeVerify(parameterSetOf(value), signature, toBeSigned,
+                                   oneValue(value, publicKey));
 
         case 'rsapss':
         case 'rsapkcs1':

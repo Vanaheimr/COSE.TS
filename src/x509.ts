@@ -47,6 +47,7 @@ import type { Asn1Node }                  from './asn1.ts';
 import { CoseAlgorithms, sameAlgorithm,
          verifyWith }                     from './algorithm.ts';
 import type { CoseAlgorithm }             from './algorithm.ts';
+import { CompositeAlgorithms }            from './composite.ts';
 import { CoseCurves }                     from './curve.ts';
 import type { CoseCurve }                 from './curve.ts';
 import { decompressY, digest }            from './ecdsa.ts';
@@ -88,6 +89,13 @@ const OID_MLDSA65        = '2.16.840.1.101.3.4.3.18';
 const OID_MLDSA87        = '2.16.840.1.101.3.4.3.19';
 
 /**
+ * The composite of ML-DSA-44 and Ed25519, id-MLDSA44-Ed25519-SHA512
+ * [RFC 10073, Section 7]: one identifier again for the key and the signature,
+ * and its parameters absent in both places.
+ */
+const OID_MLDSA44_ED25519 = CompositeAlgorithms.MLDSA44_Ed25519.objectIdentifier;
+
+/**
  * How a certificate's signature was produced.
  *
  * ECDSA identifiers name the digest and leave the curve to the issuer's key,
@@ -111,6 +119,7 @@ const SIGNATURE_OIDS: Readonly<Record<string, CoseAlgorithm>> = {
     [OID_MLDSA44]:           CoseAlgorithms.MLDSA44,
     [OID_MLDSA65]:           CoseAlgorithms.MLDSA65,
     [OID_MLDSA87]:           CoseAlgorithms.MLDSA87,
+    [OID_MLDSA44_ED25519]:   CoseAlgorithms.MLDSA44_Ed25519,
 };
 
 /**
@@ -722,6 +731,12 @@ function signatureAlgorithmOf(identifier: { oid: string; parameters: Asn1Node | 
     if (algorithm.family === 'rsapkcs1')
         expectNoParameters(identifier, `${what}: the signature algorithm`);
 
+    // A composite's identifier is written with its parameters absent, and
+    // only so [RFC 10073, Section 7]; the implementation this one is checked
+    // against refuses it otherwise, and so does this one.
+    if (algorithm.family === 'composite' && identifier.parameters !== null)
+        throw new CoseError(`${what}: the signature algorithm '${algorithm.name}' must be written with its parameters absent [RFC 10073, Section 7]`);
+
     return algorithm;
 
 }
@@ -949,6 +964,15 @@ function publicKeyOf(algorithm: { oid: string; parameters: Asn1Node | null }, bi
 
     if (mldsa !== null)
         return CoseKey.fromAkpPublicKey(mldsa, bits);
+
+    if (algorithm.oid === OID_MLDSA44_ED25519) {
+
+        if (algorithm.parameters !== null)
+            throw new CoseError(`${what}: holds a ${CoseAlgorithms.MLDSA44_Ed25519.name} key whose algorithm is not written with its parameters absent [RFC 10073, Section 7]`);
+
+        return CoseKey.fromAkpPublicKey(CoseAlgorithms.MLDSA44_Ed25519, bits);
+
+    }
 
     throw new CoseError(`${what}: holds a key of type '${algorithm.oid}', which is not a key type this implementation knows`);
 

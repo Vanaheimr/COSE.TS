@@ -24,7 +24,9 @@
  * countersignatures of RFC 9338, and reading and verifying the older one of
  * RFC 8152 at label 7; COSE keys of key type EC2, OKP, AKP and
  * Symmetric with the key thumbprints of RFC 9679; the ECDSA algorithms of
- * RFC 9053 and RFC 9864, EdDSA of RFC 8032 and ML-DSA of RFC 9964; and the
+ * RFC 9053 and RFC 9864, EdDSA of RFC 8032, ML-DSA of RFC 9964 and its
+ * composite with Ed25519 of RFC 10073 (as COSE algorithm -58, requested by
+ * draft-ietf-jose-pq-composite-sigs and not yet registered); and the
  * X.509 chains of RFC 9360, walked to a trust anchor and bound to the key that
  * signed. Detached payloads, external additional authenticated data and the
  * `crit` header parameter throughout.
@@ -95,6 +97,13 @@ export { isMldsaParameterSet, MLDSA_PARAMETER_SETS,
          mldsaPublicKeyFor, mldsaSign,
          mldsaVerify }                              from './mldsa.ts';
 export type { MldsaParameterSet }                   from './mldsa.ts';
+
+export { COMPOSITE_PREFIX, CompositeAlgorithms,
+         compositeByName,
+         compositeMessageRepresentative,
+         compositePublicKeyFor, compositeSign,
+         compositeVerify }                          from './composite.ts';
+export type { CompositeParameters }                 from './composite.ts';
 
 export { RSA_MINIMUM_MODULUS_BITS,
          rsaSign, rsaVerify }                       from './rsa.ts';

@@ -117,6 +117,7 @@ for it.
 | `ES256K` | −47 | secp256k1 | SHA-256 |
 | `Ed25519` / `Ed448` | −19 / −53 | Ed25519 / Ed448 | *(none — pure)* |
 | `ML-DSA-44` / `-65` / `-87` | −48 / −49 / −50 | *(none — an algorithm key pair)* | *(none — pure)* |
+| `ML-DSA-44-Ed25519` | −58 *(requested, not yet registered)* | *(none — an algorithm key pair)* | SHA-512, inside the composite |
 | `PS256` / `PS384` / `PS512` | −37 / −38 / −39 | *(none — an RSA key)* | SHA-256 / 384 / 512 |
 | `RS256` / `RS384` / `RS512` | −257 / −258 / −259 | *(none — an RSA key)* | SHA-256 / 384 / 512 |
 
@@ -127,6 +128,22 @@ COSE by [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)) sign the
 yields a signature that is valid for the hash and that nobody else accepts —
 which is why the family is a property of the algorithm here and not an
 afterthought.
+
+**One algorithm is two**: `ML-DSA-44-Ed25519` is the composite of
+[RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), id-MLDSA44-Ed25519-SHA512,
+in COSE as [draft-ietf-jose-pq-composite-sigs](https://datatracker.ietf.org/doc/draft-ietf-jose-pq-composite-sigs/)
+has it. One key that is two keys, one signature that is two signatures, valid
+only where both are — should either scheme fall, the other still holds. Both
+halves sign the same representative, `Prefix ‖ Label ‖ len(ctx) ‖ ctx ‖
+SHA-512(M)` with COSE's empty context, ML-DSA with the label as its FIPS 204
+context; the public key is the ML-DSA key and then the Ed25519 one (1344
+bytes), `priv` the ML-DSA seed and then the Ed25519 private key (64 bytes), a
+signature 2484 bytes. Its Ed25519 half is checked as RFC 8032 says, without the
+ZIP-215 leniency. The draft requests −58 and IANA has not assigned it yet, so
+the identifier is provisional, as it is in Styx. It is checked against the
+vector of the RFC's authors and the COSE example of the draft, and a
+certificate with a composite key or signature is read and verified like any
+other.
 
 **The two RSA families** are one primitive and two paddings
 ([RFC 8230](https://www.rfc-editor.org/rfc/rfc8230) for RSASSA-PSS,
@@ -151,7 +168,8 @@ the curve and the x coordinate. RSA uses **RSA** (key type 3), where `−1` is
 the modulus, `−2` the public exponent and `−3` the private one — the label
 that is the *y coordinate* of an EC2 key. Parsing therefore establishes the key
 type before it reads anything else. Two further RFC 9964 particulars: `priv` is
-the **32-byte seed**, not the expanded secret key, and the thumbprint covers
+the **32-byte seed**, not the expanded secret key (for the composite, its two
+seeds), and the thumbprint covers
 `alg`, because an ML-DSA public key does not say which parameter set produced
 it. One RFC 8230 particular: every RSA parameter travels in the fewest octets
 that represent it, and a leading zero is refused rather than stripped, because
@@ -442,7 +460,8 @@ The DER is read here rather than by a library, in
 [`src/asn1.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/asn1.ts) and [`src/x509.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/x509.ts), and the reason
 is the same one that made brainpoolP320r1 a local definition. A certificate
 chain has to be verifiable with every algorithm this package signs with — which
-includes the four brainpool curves and the three ML-DSA parameter sets — and
+includes the four brainpool curves, the three ML-DSA parameter sets and the
+composite of ML-DSA-44 with Ed25519 — and
 the TypeScript X.509 libraries verify through WebCrypto, which supports
 neither. A meter certificate on brainpoolP256r1 is exactly the certificate they
 cannot check. Verification here goes through the same path as every other
