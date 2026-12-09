@@ -40,6 +40,18 @@ leaves behind two advisories that never reached the published package.
   GHSA-ghv9-86vm-4v8m. Both are reached only through eslint and typedoc, and
   neither is in the published package. The caveat of 0.11.0 stands: the
   override holds while `src/` stays flat.
+- **The development tooling moved within its ranges**, by the two Dependabot
+  pull requests #4 and #5 and an `npm update`: eslint 10.14.0 → 10.16.0,
+  typescript-eslint 8.72.1 → 8.75.0, vitest and `@vitest/coverage-v8` 5.1.0 →
+  5.1.2, fast-check 4.10.2 → 4.11.0, globals 17.14.0 → 17.15.0 and
+  `@types/node` 26.6.6 → 26.6.11. TypeScript stays at 6, which typedoc and
+  typescript-eslint still require.
+- **The test corpus carries the key of `rsaRoot`** (fd446d4). The conformance
+  suite's `issuerKeys` gained it, because the suite issues the authority again
+  with its key written as `id-RSASSA-PSS` to ask both implementations what
+  0.15.0 made this package refuse. Every certificate and every other key is
+  what it was, and nothing here reads `issuerKeys`: the copy only stays level
+  with the suite's.
 
 ## [0.15.0] — 2026-11-05
 
