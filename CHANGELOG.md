@@ -8,6 +8,21 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The declarations compile without the Node types again.** 0.16.0 declared
+  `COMPOSITE_PREFIX` as a `NodeJS.NonSharedUint8Array`: tsc inferred the type
+  of `new TextEncoder().encode()` with `@types/node` in scope and wrote it into
+  `dist/composite.d.ts` as it was. A project without the Node types — any
+  browser project — that checks its libraries (`skipLibCheck: false`) failed
+  with "Cannot find namespace 'NodeJS'", and ChargyCore's packed-consumer test
+  did. The constant is now typed `Uint8Array<ArrayBuffer>` by hand; its bytes
+  are unchanged.
+- `tests/bundle.test.ts` type-checks `dist/index.d.ts` as a browser project
+  sees it, with the DOM library, no `types` and `skipLibCheck: false`, so a
+  Node type that leaks into a declaration fails `npm run verify` rather than a
+  user.
+
 ## [0.16.0] — 2026-12-09
 
 A minor, for two reasons. It adds an algorithm and with it new API: the

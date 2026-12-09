@@ -33,6 +33,7 @@ import { dirname, resolve }             from 'node:path';
 import { fileURLToPath }                from 'node:url';
 
 import { buildSync }                    from 'esbuild';
+import ts                               from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 
@@ -181,5 +182,34 @@ describe.runIf(existsSync(resolve(root, 'dist', 'index.js')))('the published bun
         expect(source.trimEnd().split('\n').at(-1)).toMatch(/^\/\/# sourceMappingURL=index\.js\.map$/);
 
     });
+
+    // The declarations are emitted with the Node types in scope, and a type
+    // tsc infers there — `new TextEncoder().encode()` is a
+    // `NodeJS.NonSharedUint8Array` — is written into them as it is. A
+    // consumer without `@types/node` and without `skipLibCheck` then fails to
+    // compile (0.16.0 did, for `COMPOSITE_PREFIX`). So the declarations are
+    // checked here as a browser project sees them.
+    it('type-checks without the Node types', () => {
+
+        const program = ts.createProgram([resolve(root, 'dist', 'index.d.ts')], {
+            lib:              ['lib.es2023.d.ts', 'lib.dom.d.ts'],
+            types:            [],
+            module:           ts.ModuleKind.NodeNext,
+            moduleResolution: ts.ModuleResolutionKind.NodeNext,
+            strict:           true,
+            skipLibCheck:     false,
+            noEmit:           true
+        });
+
+        const errors = ts.getPreEmitDiagnostics(program).map(diagnostic =>
+            ts.formatDiagnostic(diagnostic, {
+                getCanonicalFileName: name => name,
+                getCurrentDirectory:  () => root,
+                getNewLine:           () => '\n'
+            }).trim());
+
+        expect(errors).toEqual([]);
+
+    }, 60_000);
 
 });

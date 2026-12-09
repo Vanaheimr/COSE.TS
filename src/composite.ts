@@ -87,8 +87,13 @@ export interface CompositeParameters {
 }
 
 
-/** "CompositeAlgorithmSignatures2025" [RFC 10073, Section 2.2]. */
-export const COMPOSITE_PREFIX = new TextEncoder().encode('CompositeAlgorithmSignatures2025');
+/**
+ * "CompositeAlgorithmSignatures2025" [RFC 10073, Section 2.2].
+ *
+ * Typed by hand: inferred with the Node types in scope, it would be declared
+ * as a `NodeJS.NonSharedUint8Array`, which a browser project cannot resolve.
+ */
+export const COMPOSITE_PREFIX: Uint8Array<ArrayBuffer> = new TextEncoder().encode('CompositeAlgorithmSignatures2025');
 
 const ED25519_KEY_SIZE       = 32;
 const ED25519_SIGNATURE_SIZE = 64;
