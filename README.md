@@ -127,7 +127,11 @@ COSE by [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)) sign the
 `Sig_structure` itself rather than a digest of it. Handing a pure signer a hash
 yields a signature that is valid for the hash and that nobody else accepts —
 which is why the family is a property of the algorithm here and not an
-afterthought.
+afterthought. EdDSA is verified as RFC 8032 says: the encodings of the public
+key and of R have to be canonical, and a public key of small order is refused.
+The Ed25519 of `@noble/curves` would otherwise check by the laxer rules of
+ZIP-215, under which the neutral element written as y = p + 1 verifies with S
+zero for every message — and Styx, like RFC 8032, refuses it.
 
 **One algorithm is two**: `ML-DSA-44-Ed25519` is the composite of
 [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), id-MLDSA44-Ed25519-SHA512,
@@ -138,8 +142,7 @@ halves sign the same representative, `Prefix ‖ Label ‖ len(ctx) ‖ ctx ‖
 SHA-512(M)` with COSE's empty context, ML-DSA with the label as its FIPS 204
 context; the public key is the ML-DSA key and then the Ed25519 one (1344
 bytes), `priv` the ML-DSA seed and then the Ed25519 private key (64 bytes), a
-signature 2484 bytes. Its Ed25519 half is checked as RFC 8032 says, without the
-ZIP-215 leniency. The draft requests −58 and IANA has not assigned it yet, so
+signature 2484 bytes. The draft requests −58 and IANA has not assigned it yet, so
 the identifier is provisional, as it is in Styx. It is checked against the
 vector of the RFC's authors and the COSE example of the draft, and a
 certificate with a composite key or signature is read and verified like any

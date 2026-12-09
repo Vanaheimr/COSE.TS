@@ -35,7 +35,8 @@ import { CoseError }              from './errors.ts';
 /** What this module needs from an EdDSA implementation. */
 interface EddsaCurve {
     sign(message: Uint8Array, privateKey: Uint8Array): Uint8Array;
-    verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean;
+    verify(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array,
+           options?: { zip215?: boolean }): boolean;
     getPublicKey(privateKey: Uint8Array): Uint8Array;
 }
 
@@ -86,7 +87,17 @@ export function eddsaSign(curve:      CoseCurve,
 }
 
 
-/** Verify an EdDSA signature over the Sig_structure. */
+/**
+ * Verify an EdDSA signature over the Sig_structure, as RFC 8032 says.
+ *
+ * Strictly: the point encodings of the public key and of R have to be
+ * canonical, y below p, and a public key of small order is refused. The
+ * Ed25519 of `@noble/curves` checks by the more lenient rules of ZIP-215
+ * unless told otherwise, and under those the neutral element written as
+ * y = p + 1, with R the same and S zero, verifies for every message. Styx
+ * checks as RFC 8032 says, and two implementations that disagree about which
+ * signatures are valid have no business being compared byte for byte.
+ */
 export function eddsaVerify(curve:     CoseCurve,
                             signature: Uint8Array,
                             message:   Uint8Array,
@@ -98,7 +109,7 @@ export function eddsaVerify(curve:     CoseCurve,
         throw new CoseError(`An EdDSA signature on the curve '${curve.name}' must be ${String(expected)} bytes wide, but was ${String(signature.length)} bytes wide!`);
 
     try {
-        return implementationOf(curve).verify(signature, message, publicKey);
+        return implementationOf(curve).verify(signature, message, publicKey, { zip215: false });
     }
     catch {
         // A public key that is not a valid point, or a malformed signature.

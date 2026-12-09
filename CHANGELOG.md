@@ -18,8 +18,8 @@ Until 1.0.0 the public API may change in minor releases.
   Both halves sign `Prefix ‖ Label ‖ len(ctx) ‖ ctx ‖ SHA-512(M)`, ML-DSA with
   the label as its context and the zero randomness of FIPS 204, Ed25519 as it
   is; a signature is valid only if both halves are, and the Ed25519 half is
-  checked as RFC 8032 says, without ZIP-215's leniency. A new algorithm family,
-  `composite`.
+  checked as RFC 8032 says, as all of EdDSA now is (below). A new algorithm
+  family, `composite`.
 - Its COSE key is of key type AKP: `pub` the ML-DSA public key and then the
   Ed25519 one (1344 bytes), `priv` the ML-DSA seed and then the Ed25519 private
   key (64 bytes), made by `CoseKey.fromAkpSeed` and `fromAkpPublicKey` as an
@@ -38,6 +38,18 @@ Until 1.0.0 the public API may change in minor releases.
   its PKCS#8, its self-signed certificate, its signature with and without a
   context — and Figure 7 of the draft, a COSE_Sign1 under the key two seeds of
   zeroes make, read and written again byte for byte.
+
+### Changed
+
+- **Ed25519 is verified as RFC 8032 says, no longer by the rules of ZIP-215.**
+  `eddsaVerify`, and with it every COSE_Sign1, COSE_Sign, countersignature and
+  certificate signed with `EdDSA` or `Ed25519`, now refuses a public key or an
+  R whose encoding is not canonical (y not below p) and a public key of small
+  order. `@noble/curves` checks Ed25519 by ZIP-215 unless told otherwise, and
+  under ZIP-215 the neutral element written as y = p + 1, as the key and as R
+  with S zero, verifies for every message; Styx refuses it, as RFC 8032 does,
+  and the two now agree. No signature an RFC 8032 signer makes is affected.
+  Ed448 was strict already.
 
 ## [0.15.1] — 2026-12-09
 

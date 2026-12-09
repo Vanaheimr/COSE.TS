@@ -202,3 +202,39 @@ describe('an OKP COSE key', () => {
     });
 
 });
+
+
+describe('EdDSA verification as RFC 8032 says, not as ZIP-215 does', () => {
+
+    // The neutral element, written non-canonically as y = p + 1. As the public
+    // key and as R, with S = 0, the verification equation holds for every
+    // message; ZIP-215 decodes the encoding and accepts, RFC 8032 refuses it
+    // as non-canonical (and the point as one of small order).
+    const NEUTRAL_AS_P_PLUS_1 = unhex('EE' + 'FF'.repeat(30) + '7F');
+    const SIGNATURE           = new Uint8Array(64);
+    SIGNATURE.set(NEUTRAL_AS_P_PLUS_1, 0);
+
+    const MESSAGE = new TextEncoder().encode('This is the content.');
+
+    it('refuses a non-canonical public key and R that ZIP-215 would accept for any message', () => {
+
+        expect(eddsaVerify(CoseCurves.Ed25519, SIGNATURE, MESSAGE, NEUTRAL_AS_P_PLUS_1)).toBe(false);
+
+    });
+
+    it('refuses it inside a COSE_Sign1 as well', () => {
+
+        const key     = CoseKey.fromOkpPublicKey(CoseCurves.Ed25519, NEUTRAL_AS_P_PLUS_1,
+                                                 { algorithm: CoseAlgorithms.Ed25519 });
+        const message = CoseSign1.parse(cbor.tag(18, cbor.array([
+            cbor.bytes(cbor.encode(cbor.map([[cbor.int(1), cbor.int(-19)]]))),
+            cbor.map([]),
+            cbor.bytes(MESSAGE),
+            cbor.bytes(SIGNATURE),
+        ])));
+
+        expect(message.verify(key).verified).toBe(false);
+
+    });
+
+});
