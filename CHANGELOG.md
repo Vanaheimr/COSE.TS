@@ -8,6 +8,14 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Development
+
+- **Styx checks certificate paths as this package does** since Styx
+  0376ca90: path length, name constraints, extended key usage, policies,
+  critical extensions, every anchor of a subject and the revocation callback.
+  The caveat of 0.17.0, that the two can disagree about such a chain, no
+  longer holds.
+
 ## [0.17.0] — 2026-12-13
 
 A minor, for three reasons. The codec moves to `@vanaheimr/metrological-cbor`
