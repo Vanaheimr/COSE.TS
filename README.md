@@ -15,6 +15,9 @@ and the second implementation the
 [COSE cross-signing conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests)
 needs in order to have anything to compare.
 
+The same suite also tests measurement payloads and JSON conversion with
+[MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY). COSE and X.509 checks use Styx and COSE.TS.
+
 Signing is what turns the [metrological value extension](https://github.com/OpenChargingTechnology/Whitepapers/blob/master/MetrologicalCBOR/README.md)
 into something a third party can check: the encoding of a reading is a pure
 function of its value, scale, unit, prefix and uncertainty, so the same reading
