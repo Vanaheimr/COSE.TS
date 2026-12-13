@@ -48,7 +48,7 @@ export function canonicalizePayload(payload: Uint8Array): Uint8Array {
         return cbor.encode(cbor.decode(payload, { strict: false }), DETERMINISTIC);
     }
     catch {
-        return payload;
+        return new Uint8Array(payload);
     }
 
 }

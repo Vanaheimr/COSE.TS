@@ -33,17 +33,19 @@
  * bucket of the individual signature between the body and the external data.
  */
 
+import { checkLimit, readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { bodyOf, freezeRecord } from './snapshot.ts';
 import { signWith }                          from './algorithm.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
-import { bytesEqual, cbor, decode,
+import { bytesEqual, cbor,
          encode, NO_BYTES }                  from './cbor.ts';
 import type { CborValue }                    from './cbor.ts';
-import { CoseError, notVerified }            from './errors.ts';
+import { CoseError, notVerified, VERIFIED }  from './errors.ts';
 import type { Verification }                 from './errors.ts';
 import { canonicalizePayload }               from './payload.ts';
 import { CoseHeaders,
          verifyCriticalHeaderParameters }    from './headers.ts';
-import type { CoseKey }                      from './key.ts';
+import { KEY_TYPE_SYMMETRIC, type CoseKey }  from './key.ts';
 import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import { CoseSignature }                     from './signature.ts';
 import { verifySignature }                   from './sign1.ts';
@@ -55,6 +57,22 @@ export const COSE_SIGN_TAG = 98;
 
 /** The context string of a COSE_Sign signature [RFC 9052, Section 4.4]. */
 export const SIGNATURE_CONTEXT = 'Signature';
+
+
+/** Verification settings shared by all signers, with optional per-signature AAD. */
+export interface MultiVerifyOptions extends VerifyOptions {
+    /** Maximum signatures times supplied keys, checked before any cryptographic work. Default 4096. */
+    readonly maxVerificationPairs?: number;
+    /** Overrides externalAad for each signature. The index follows wire order. */
+    readonly externalAadForSignature?: (signature: CoseSignature, index: number) => Uint8Array | null;
+}
+
+
+/** Outcomes in wire order and caller key order. Contains no key material. */
+export interface SignatureVerification {
+    readonly signatureIndex: number;
+    readonly results: readonly (Verification & { readonly keyIndex: number })[];
+}
 
 
 export class CoseSign {
@@ -91,15 +109,16 @@ export class CoseSign {
         this.protectedHeader       = CoseHeaders.parseProtected(protectedHeaderBytes);
         this.unprotectedHeader     = unprotectedHeader ?? CoseHeaders.empty;
         this.payload               = payload;
-        this.signatures            = [...signatures];
+        this.signatures            = Object.freeze([...signatures]);
         this.isTagged              = isTagged;
+        freezeRecord(this);
 
     }
 
 
     /** Whether the payload is detached. */
     public get isDetached(): boolean {
-        return this.payload === null;
+        return bodyOf(this) === null;
     }
 
 
@@ -138,7 +157,7 @@ export class CoseSign {
                       options: { externalAad?:     Uint8Array | null;
                                  detachedPayload?: Uint8Array | null } = {}): Uint8Array {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign message');
 
@@ -193,7 +212,7 @@ export class CoseSign {
                         options: Sign1Options & {
                             detachedPayload?: Uint8Array | null } = {}): CoseSign {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign message');
 
@@ -218,42 +237,52 @@ export class CoseSign {
         if (!this.signatures.includes(signature))
             return notVerified('The given signature is not one of the signatures of this COSE_Sign message!');
 
+        return this.verifierFor(signature, options)(key);
+
+    }
+
+
+    /** Prepare the common checks once and encode Sig_structure at most once per signature. */
+    private verifierFor(signature: CoseSignature, options: VerifyOptions,
+                        bytes = signature.signature): (key: CoseKey) => Verification {
+
         const bodyCritical = verifyCriticalHeaderParameters(this.protectedHeader,
                                                             this.unprotectedHeader,
                                                             options.alsoUnderstood ?? []);
 
         if (!bodyCritical.verified)
-            return bodyCritical;
+            return () => bodyCritical;
 
         const signatureCritical = verifyCriticalHeaderParameters(signature.protectedHeader,
                                                                  signature.unprotectedHeader,
                                                                  options.alsoUnderstood ?? []);
 
         if (!signatureCritical.verified)
-            return signatureCritical;
+            return () => signatureCritical;
 
-        const algorithm = resolveAlgorithm(signature.protectedHeader,
-                                           signature.unprotectedHeader,
-                                           options.expectedAlgorithm ?? key.algorithm,
-                                           'This signature of a COSE_Sign message');
-
-        if (!algorithm.ok)
-            return notVerified(algorithm.reason);
-
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign message');
 
         if (!payload.ok)
-            return notVerified(payload.reason);
+            return () => notVerified(payload.reason);
 
-        return verifySignature(algorithm.value,
-                               key,
-                               CoseSign.toBeSigned(this.protectedHeaderBytes,
-                                                   signature.protectedHeaderBytes,
-                                                   payload.value,
-                                                   options.externalAad ?? null),
-                               signature.signature);
+        let signed: Uint8Array | undefined;
+        return key => {
+            const algorithm = resolveAlgorithm(signature.protectedHeader,
+                                               signature.unprotectedHeader,
+                                               options.expectedAlgorithm ?? key.algorithm,
+                                               'This signature of a COSE_Sign message');
+
+            if (!algorithm.ok)
+                return notVerified(algorithm.reason);
+
+            signed ??= CoseSign.toBeSigned(this.protectedHeaderBytes,
+                                           signature.protectedHeaderBytes,
+                                           payload.value,
+                                           options.externalAad ?? null);
+            return verifySignature(algorithm.value, key, signed, bytes);
+        };
 
     }
 
@@ -279,10 +308,129 @@ export class CoseSign {
     }
 
 
-    /** Parse a COSE_Sign message, tagged or untagged. */
-    public static parse(input: Uint8Array | CborValue): CoseSign {
+    private checkPairs(keys: readonly CoseKey[], options: MultiVerifyOptions): string | null {
+        const maximum = options.maxVerificationPairs ?? 4096;
+        if (!Number.isSafeInteger(maximum) || maximum < 0)
+            return 'maxVerificationPairs must be a non-negative safe integer!';
+        return this.signatures.length * keys.length > maximum
+            ? 'The number of signature and key pairs exceeds maxVerificationPairs!'
+            : null;
+    }
 
-        const value = input instanceof Uint8Array ? decode(input) : input;
+
+    private signerOptions(signature: CoseSignature, index: number, options: MultiVerifyOptions): VerifyOptions {
+        return options.externalAadForSignature === undefined
+            ? options
+            : { ...options, externalAad: options.externalAadForSignature(signature, index) };
+    }
+
+
+    /**
+     * Check every signature against every supplied key. Aliases retain their
+     * own results. Use verifyThreshold to count distinct signers.
+     * Throws CoseError if the requested matrix exceeds maxVerificationPairs.
+     */
+    public verifySignatures(keys: readonly CoseKey[], options: MultiVerifyOptions = {}): readonly SignatureVerification[] {
+        const error = this.checkPairs(keys, options);
+        if (error !== null)
+            throw new CoseError(error);
+
+        return this.signatures.map((signature, signatureIndex) => {
+            const verify = this.verifierFor(signature, this.signerOptions(signature, signatureIndex, options));
+            return {
+                signatureIndex,
+                results: keys.map((key, keyIndex) => ({ keyIndex, ...verify(key) })),
+            };
+        });
+    }
+
+
+    /**
+     * Require exactly one valid signature per expected public key, in any order.
+     * Missing, extra or repeated signers fail this check.
+     */
+    public verifyAll(keys: readonly CoseKey[], options: MultiVerifyOptions = {}): Verification {
+
+        if (keys.length !== this.signatures.length)
+            return notVerified('Expected exactly one signature per supplied key!');
+
+        return this.verifyThreshold(keys, keys.length, options);
+
+    }
+
+
+    /**
+     * Require at least threshold distinct public keys to verify distinct signatures.
+     * Extra signatures may fail. Neither the order nor a kid establishes identity.
+     */
+    public verifyThreshold(keys: readonly CoseKey[], threshold: number,
+                           options: MultiVerifyOptions = {}): Verification {
+
+        if (!Number.isSafeInteger(threshold) || threshold < 1)
+            return notVerified('The signature threshold must be a positive integer!');
+
+        if (threshold > keys.length || threshold > this.signatures.length)
+            return notVerified('The signature threshold exceeds the available keys or signatures!');
+
+        const error = this.checkPairs(keys, options);
+        if (error !== null)
+            return notVerified(error);
+
+        // Keep the supplied policy on each key, including aliases with different
+        // algorithm or key_ops restrictions. Count their public material only once.
+        const candidates = new Map<string, CoseKey[]>();
+        for (const key of keys) {
+            if (key.keyType === KEY_TYPE_SYMMETRIC)
+                continue;
+            try {
+                const id = cbor.bytesToHex(key.thumbprint());
+                const aliases = candidates.get(id);
+                if (aliases === undefined)
+                    candidates.set(id, [key]);
+                else
+                    aliases.push(key);
+            }
+            catch (error) {
+                if (!(error instanceof CoseError))
+                    throw error;
+                // A key without a usable public thumbprint cannot count.
+            }
+        }
+
+        if (threshold > candidates.size)
+            return notVerified('Too few distinct public keys for the signature threshold!');
+
+        const counted = new Set<string>();
+        const signatures = new Set<string>();
+        for (const [index, signature] of this.signatures.entries()) {
+            const bytes = signature.signature;
+            const fingerprint = cbor.bytesToHex(bytes);
+            if (signatures.has(fingerprint))
+                continue;
+
+            const verify = this.verifierFor(signature, this.signerOptions(signature, index, options), bytes);
+            for (const [id, aliases] of candidates) {
+                if (counted.has(id) || !aliases.some(key => verify(key).verified))
+                    continue;
+
+                counted.add(id);
+                signatures.add(fingerprint);
+                if (counted.size === threshold)
+                    return VERIFIED;
+                break;
+            }
+        }
+
+        return notVerified(`Only ${String(counted.size)} distinct signers verified, need ${String(threshold)}!`);
+
+    }
+
+
+    /** Parse a COSE_Sign message, tagged or untagged. */
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseSign {
+
+        const limits = resolveLimits(options);
+        const value = readCose(input, limits);
 
         let isTagged = false;
         let message  = value;
@@ -317,6 +465,7 @@ export class CoseSign {
         if (signatures?.type !== 'array')
             throw new CoseError('The signatures of a COSE_Sign message must be a CBOR array!');
 
+        checkLimit(signatures.items.length, limits.maxSignatures, 'signature count');
         return new CoseSign(protectedBytes.value,
                             CoseHeaders.parse(unprotected),
                             payload.type === 'bytes' ? payload.value : null,
@@ -328,11 +477,14 @@ export class CoseSign {
 
     /** A CBOR representation of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.payload);
+    }
 
+    #asCbor(payload: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.payload !== null ? cbor.bytes(this.payload) : cbor.nullValue,
+            payload !== null ? cbor.bytes(payload) : cbor.nullValue,
             cbor.array(this.signatures.map(each => each.toCbor())),
         ]);
 
@@ -343,7 +495,7 @@ export class CoseSign {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 }
@@ -372,7 +524,7 @@ function signatureOver(bodyProtectedHeaderBytes: Uint8Array,
                                                    protectedBytes,
                                                    payload,
                                                    options.externalAad ?? null),
-                               key.signingKey(),
+                               key.signingKey(algorithm),
                                options.salt ?? null);
 
     return new CoseSignature(protectedBytes,

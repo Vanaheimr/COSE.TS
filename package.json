@@ -52,7 +52,7 @@
     ],
     "sideEffects": false,
     "engines": {
-        "node": ">=20"
+        "node": ">=20.19.0"
     },
     "publishConfig": {
         "access": "public"
@@ -68,6 +68,10 @@
         "lint:fix": "eslint . --fix",
         "test": "vitest run",
         "test:coverage": "vitest run --coverage",
+        "bench": "tsx scripts/benchmark.ts",
+        "test:perf": "tsx scripts/performance.ts",
+        "test:browser": "tsx scripts/browser-tests.ts",
+        "test:interop": "dotnet build scripts/cross-signing/Interop.csproj --artifacts-path scripts/cross-signing/artifacts && tsx scripts/cross-signing.ts",
         "test:fuzz": "vitest run tests/fuzz",
         "typecheck": "tsc --noEmit && tsc -p tsconfig.browser.json",
         "verify": "npm run typecheck && npm run lint && npm run build && npm run test && npm run docs:api",
@@ -78,7 +82,7 @@
         "@noble/curves": "^2.4.0",
         "@noble/hashes": "^2.4.0",
         "@noble/post-quantum": "^0.8.0",
-        "@vanaheimr/metrological-cbor": "^0.12.0"
+        "@vanaheimr/metrological-cbor": "^0.13.0"
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
@@ -88,6 +92,7 @@
         "eslint": "^10.14.0",
         "fast-check": "^4.10.2",
         "globals": "^17.14.0",
+        "playwright": "^1.66.0",
         "tsup": "^9.0.0",
         "tsx": "^4.23.15",
         "typedoc": "^0.28.20",

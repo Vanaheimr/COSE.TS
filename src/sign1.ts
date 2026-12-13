@@ -27,10 +27,12 @@
  * order — would invalidate every signature made over the original bytes.
  */
 
+import { checkLimit, readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { bodyOf, freezeRecord } from './snapshot.ts';
 import { signWith, verifyWith }              from './algorithm.ts';
 import type { RsaPublicKey }                from './rsa.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
-import { bytesEqual, cbor, decode, encode,
+import { bytesEqual, cbor, encode,
          NO_BYTES }                          from './cbor.ts';
 import type { CborValue }                    from './cbor.ts';
 import { CoseError, notVerified, VERIFIED }  from './errors.ts';
@@ -44,6 +46,7 @@ import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import { CoseSignature }                     from './signature.ts';
 import { CoseCertificateChain,
          CoseCertificateHash }               from './x5chain.ts';
+import type { ChainValidationOptions }       from './x5chain.ts';
 import type { X509Certificate }              from './x509.ts';
 
 
@@ -128,17 +131,7 @@ export interface VerifyOptions {
 
 
 /** What a verifier working from a certificate chain may supply beyond that. */
-export interface CertificateChainVerifyOptions extends VerifyOptions {
-
-    /**
-     * The instant to check the certificates' validity periods at, now by
-     * default. Worth passing whenever the answer has to be reproducible: an
-     * archived message re-checked years later is checked against the
-     * certificates of its own time, not of today.
-     */
-    readonly at?:  Date;
-
-}
+export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions;
 
 
 /**
@@ -196,13 +189,14 @@ export class CoseSign1 {
         this.payload               = payload;
         this.signature             = signature;
         this.isTagged              = isTagged;
+        freezeRecord(this);
 
     }
 
 
     /** Whether the payload is detached. */
     public get isDetached(): boolean {
-        return this.payload === null;
+        return bodyOf(this) === null;
     }
 
     /**
@@ -257,7 +251,7 @@ export class CoseSign1 {
     public toBeSigned(options: { externalAad?:     Uint8Array | null;
                                  detachedPayload?: Uint8Array | null } = {}): Uint8Array {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign1 message');
 
@@ -360,6 +354,9 @@ export class CoseSign1 {
         if (algorithm === null)
             throw new CoseError('Neither the protected header bucket nor the application context names the signature algorithm!');
 
+        if (!protectedHeader.permitsAlgorithm(algorithm) || unprotectedHeader?.permitsAlgorithm(algorithm) === false)
+            throw new CoseError('Conflicting or unsupported alg header!');
+
         const protectedBytes = protectedHeader.toProtectedBytes();
 
         const signed         = options.canonicalizePayload === false
@@ -376,7 +373,7 @@ export class CoseSign1 {
         const signature = signWith(algorithm,
                                    key.curve,
                                    CoseSign1.toBeSigned(protectedBytes, signed, options.externalAad ?? null),
-                                   key.signingKey(),
+                                   key.signingKey(algorithm),
                                    options.salt ?? null);
 
         return new CoseSign1(protectedBytes,
@@ -413,7 +410,7 @@ export class CoseSign1 {
         if (!algorithm.ok)
             return notVerified(algorithm.reason);
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign1 message');
 
@@ -524,7 +521,7 @@ export class CoseSign1 {
 
         }
 
-        const validated = chain.validate(trustAnchors, { at: options.at });
+        const validated = chain.validate(trustAnchors, options);
 
         if (!validated.verified)
             return validated;
@@ -689,7 +686,7 @@ export class CoseSign1 {
                              options: { externalAad?:     Uint8Array | null;
                                         detachedPayload?: Uint8Array | null } = {}): Uint8Array {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign1 message');
 
@@ -728,7 +725,7 @@ export class CoseSign1 {
 
         const protectedBytes = CoseHeaders.create(algorithm).toProtectedBytes();
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign1 message');
 
@@ -742,7 +739,7 @@ export class CoseSign1 {
                                                                payload.value,
                                                                this.signature,
                                                                options.externalAad ?? null),
-                                   key.signingKey(),
+                                   key.signingKey(algorithm),
                                    options.salt ?? null);
 
         const added = new CoseSignature(protectedBytes,
@@ -838,7 +835,7 @@ export class CoseSign1 {
         if (!algorithm.ok)
             return notVerified(algorithm.reason);
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Sign1 message');
 
@@ -862,9 +859,10 @@ export class CoseSign1 {
      * remembered, as the CBOR tag is not covered by the signature but is part
      * of the bytes on the wire.
      */
-    public static parse(input: Uint8Array | CborValue): CoseSign1 {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseSign1 {
 
-        const value = input instanceof Uint8Array ? decode(input) : input;
+        const limits = resolveLimits(options);
+        const value = readCose(input, limits);
 
         let isTagged = false;
         let message  = value;
@@ -899,8 +897,16 @@ export class CoseSign1 {
         if (signature?.type !== 'bytes')
             throw new CoseError('The signature of a COSE_Sign1 message must be a byte string!');
 
+        const headers = CoseHeaders.parse(unprotected);
+        let count = 1;
+        for (const id of [HeaderLabel.counterSignature, HeaderLabel.counterSignatureV2]) {
+            const counter = headers.get(label(id));
+            if (counter !== null)
+                count += counter.type === 'array' && counter.items[0]?.type === 'array' ? counter.items.length : 1;
+        }
+        checkLimit(count, limits.maxSignatures, 'signature count');
         return new CoseSign1(protectedBytes.value,
-                             CoseHeaders.parse(unprotected),
+                             headers,
                              payload.type === 'bytes' ? payload.value : null,
                              signature.value,
                              isTagged);
@@ -910,11 +916,14 @@ export class CoseSign1 {
 
     /** A CBOR representation of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.payload);
+    }
 
+    #asCbor(payload: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.payload !== null ? cbor.bytes(this.payload) : cbor.nullValue,
+            payload !== null ? cbor.bytes(payload) : cbor.nullValue,
             cbor.bytes(this.signature),
         ]);
 
@@ -925,7 +934,7 @@ export class CoseSign1 {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 
@@ -945,7 +954,8 @@ export class CoseSign1 {
     /** A copy of this message carrying the given payload again. */
     public attach(payload: Uint8Array): CoseSign1 {
 
-        if (this.payload !== null && !bytesEqual(this.payload, payload))
+        const carried = bodyOf(this);
+        if (carried !== null && !bytesEqual(carried, payload))
             throw new CoseError('This COSE_Sign1 message already carries a different payload!');
 
         return new CoseSign1(this.protectedHeaderBytes, this.unprotectedHeader,
@@ -968,7 +978,7 @@ function verifySignature(algorithm:  CoseAlgorithm,
     let publicKey: Uint8Array | RsaPublicKey;
 
     try {
-        publicKey = key.verificationKey();
+        publicKey = key.verificationKey(algorithm);
     }
     catch (cause) {
         return notVerified(cause instanceof Error ? cause.message : String(cause));

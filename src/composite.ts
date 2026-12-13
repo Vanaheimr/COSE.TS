@@ -95,6 +95,9 @@ export interface CompositeParameters {
  */
 export const COMPOSITE_PREFIX: Uint8Array<ArrayBuffer> = new TextEncoder().encode('CompositeAlgorithmSignatures2025');
 
+// The exported byte string belongs to the caller. Signing uses its own copy.
+const prefix = COMPOSITE_PREFIX.slice();
+
 const ED25519_KEY_SIZE       = 32;
 const ED25519_SIGNATURE_SIZE = 64;
 const SHA512_SIZE            = 64;
@@ -165,11 +168,11 @@ export function compositeMessageRepresentative(name:    string,
         throw new CoseError(`The context of a composite signature must be at most 255 bytes long, but was ${String(context.length)} bytes long!`);
 
     const label  = new TextEncoder().encode(implementationOf(name).parameters.label);
-    const result = new Uint8Array(COMPOSITE_PREFIX.length + label.length + 1 + context.length + SHA512_SIZE);
+    const result = new Uint8Array(prefix.length + label.length + 1 + context.length + SHA512_SIZE);
 
     let offset = 0;
 
-    result.set(COMPOSITE_PREFIX, offset); offset += COMPOSITE_PREFIX.length;
+    result.set(prefix, offset); offset += prefix.length;
     result.set(label,            offset); offset += label.length;
     result[offset++] = context.length;
     result.set(context,          offset); offset += context.length;

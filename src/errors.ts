@@ -41,7 +41,7 @@ export type Verification =
 
 
 /** A successful verification. */
-export const VERIFIED: Verification = { verified: true };
+export const VERIFIED: Verification = Object.freeze({ verified: true });
 
 
 /**

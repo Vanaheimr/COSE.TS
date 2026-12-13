@@ -45,16 +45,18 @@
  * tag 17 this message is wrapped in. RFC 9052 uses the word for both.
  */
 
+import { readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { bodyOf, freezeRecord } from './snapshot.ts';
 import { macWith, verifyMacWith }            from './algorithm.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
-import { bytesEqual, cbor, decode,
+import { bytesEqual, cbor,
          encode, NO_BYTES }                  from './cbor.ts';
 import type { CborValue }                    from './cbor.ts';
 import { CoseError, notVerified, VERIFIED }  from './errors.ts';
 import type { Verification }                 from './errors.ts';
 import { CoseHeaders,
          verifyCriticalHeaderParameters }    from './headers.ts';
-import { KEY_TYPE_SYMMETRIC }                from './key.ts';
+import { CoseKeyOperation, KEY_TYPE_SYMMETRIC } from './key.ts';
 import type { CoseKey }                      from './key.ts';
 import { HeaderLabel, label }                from './labels.ts';
 import { canonicalizePayload }               from './payload.ts';
@@ -163,13 +165,14 @@ export class CoseMac0 {
         this.payload               = payload;
         this.tag                   = tag;
         this.isTagged              = isTagged;
+        freezeRecord(this);
 
     }
 
 
     /** Whether the payload is detached. */
     public get isDetached(): boolean {
-        return this.payload === null;
+        return bodyOf(this) === null;
     }
 
     /**
@@ -222,7 +225,7 @@ export class CoseMac0 {
     public toBeMaced(options: { externalAad?:     Uint8Array | null;
                                 detachedPayload?: Uint8Array | null } = {}): Uint8Array {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Mac0 message');
 
@@ -275,6 +278,9 @@ export class CoseMac0 {
 
         const stated    = protectedHeader.algorithm;
         const algorithm = stated ?? requireMacAlgorithm(key);
+
+        if (!protectedHeader.permitsAlgorithm(algorithm) || unprotectedHeader?.permitsAlgorithm(algorithm) === false)
+            throw new CoseError('Conflicting or unsupported alg header!');
 
         requireSymmetric(key, algorithm);
 
@@ -333,7 +339,7 @@ export class CoseMac0 {
         if (!algorithm.ok)
             return notVerified(algorithm.reason);
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Mac0 message');
 
@@ -349,6 +355,8 @@ export class CoseMac0 {
         let verified: boolean;
 
         try {
+            key.requireAlgorithm(algorithm.value);
+            key.requireOperation(CoseKeyOperation.MacVerify);
             verified = verifyMacWith(algorithm.value,
                                      CoseMac0.toBeMaced(this.protectedHeaderBytes,
                                                         payload.value,
@@ -370,9 +378,10 @@ export class CoseMac0 {
     // ------------------------------------------------------- serialization
 
     /** Read a COSE_Mac0 message, tagged or not. */
-    public static parse(input: Uint8Array | CborValue): CoseMac0 {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseMac0 {
 
-        const value = input instanceof Uint8Array ? decode(input) : input;
+        const limits = resolveLimits(options);
+        const value = readCose(input, limits);
 
         let isTagged = false;
         let message  = value;
@@ -418,11 +427,14 @@ export class CoseMac0 {
 
     /** The CBOR form of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.payload);
+    }
 
+    #asCbor(payload: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.payload !== null ? cbor.bytes(this.payload) : cbor.nullValue,
+            payload !== null ? cbor.bytes(payload) : cbor.nullValue,
             cbor.bytes(this.tag),
         ]);
 
@@ -433,7 +445,7 @@ export class CoseMac0 {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 
@@ -481,7 +493,7 @@ function requireSymmetric(key: CoseKey, algorithm: CoseAlgorithm): void {
     if (key.keyType !== KEY_TYPE_SYMMETRIC)
         throw new CoseError(`A COSE_Mac0 message needs a key of key type Symmetric [RFC 9053, Section 3.1], but a key of key type ${String(key.keyType)} was given!`);
 
-    if (key.algorithm !== null && key.algorithm.id !== algorithm.id)
-        throw new CoseError(`This message is to be authenticated with '${algorithm.name}', but the key names '${key.algorithm.name}' [RFC 9053, Section 3.1]!`);
+    key.requireAlgorithm(algorithm);
+    key.requireOperation(CoseKeyOperation.MacCreate);
 
 }

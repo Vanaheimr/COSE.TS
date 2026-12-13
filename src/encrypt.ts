@@ -42,22 +42,24 @@
  * A signed payload inside an encrypted envelope is how one gets both.
  */
 
+import { readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { bodyOf, freezeRecord } from './snapshot.ts';
 import { aesGcmDecrypt, aesGcmEncrypt,
          GCM_NONCE_SIZE }                    from './aes.ts';
 import { chachaPolyDecrypt, chachaPolyEncrypt } from './chacha.ts';
 import { algorithmToCbor }                   from './algorithm.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
-import { cbor, decode, encode, NO_BYTES }    from './cbor.ts';
+import { cbor, encode, NO_BYTES }    from './cbor.ts';
 import type { CborEntry, CborValue }         from './cbor.ts';
 import { CoseError, notDecrypted }           from './errors.ts';
 import type { Decryption }                   from './errors.ts';
 import { CoseHeaders,
          verifyCriticalHeaderParameters,
          verifyInitializationVectors }       from './headers.ts';
-import { KEY_TYPE_SYMMETRIC }                from './key.ts';
+import { CoseKeyOperation, KEY_TYPE_SYMMETRIC } from './key.ts';
 import type { CoseKey }                      from './key.ts';
 import { HeaderLabel, label }                from './labels.ts';
-import { CoseRecipient,
+import { type CoseRecipient, parseRecipients,
          requireRecipientsCompatible }       from './recipient.ts';
 import type { X509Certificate }              from './x509.ts';
 
@@ -209,7 +211,7 @@ abstract class CoseEncryptedBase {
 
     /** Whether the ciphertext is detached. */
     public get isDetached(): boolean {
-        return this.ciphertext === null;
+        return bodyOf(this) === null;
     }
 
 
@@ -251,6 +253,9 @@ abstract class CoseEncryptedBase {
         if (stated !== null && stated.id !== algorithm.id)
             return notDecrypted(`This COSE message was encrypted with the algorithm '${stated.name}', but the algorithm '${algorithm.name}' was expected!`);
 
+        if (!this.protectedHeader.permitsAlgorithm(algorithm) || !this.unprotectedHeader.permitsAlgorithm(algorithm))
+            return notDecrypted('Conflicting or unsupported alg header!');
+
         if (!isContentEncryption(algorithm))
             return notDecrypted(`The COSE algorithm '${algorithm.name}' is not a content encryption algorithm this implementation supports!`);
 
@@ -272,7 +277,7 @@ abstract class CoseEncryptedBase {
         if (nonce.length !== GCM_NONCE_SIZE)
             return notDecrypted(`${algorithm.name} within COSE uses a ${String(GCM_NONCE_SIZE)}-byte nonce, but this message carries a ${String(nonce.length)}-byte one!`);
 
-        const carried = this.ciphertext;
+        const carried = bodyOf(this);
         const given   = options.detachedCiphertext ?? null;
 
         if (carried !== null && given !== null)
@@ -307,6 +312,7 @@ export class CoseEncrypt0 extends CoseEncryptedBase {
                        ciphertext:           Uint8Array | null,
                        isTagged              = true) {
         super(protectedHeaderBytes, unprotectedHeader, ciphertext, isTagged);
+        freezeRecord(this);
     }
 
 
@@ -350,6 +356,9 @@ export class CoseEncrypt0 extends CoseEncryptedBase {
 
         const algorithm = protectedHeader.algorithm ?? requireContentEncryption(key);
 
+        if (!protectedHeader.permitsAlgorithm(algorithm) || unprotectedHeader?.permitsAlgorithm(algorithm) === false)
+            throw new CoseError('Conflicting or unsupported alg header!');
+
         requireUsable(key, algorithm);
 
         const protectedBytes = protectedHeader.toProtectedBytes();
@@ -375,15 +384,25 @@ export class CoseEncrypt0 extends CoseEncryptedBase {
         if (key.keyType !== KEY_TYPE_SYMMETRIC)
             return notDecrypted(`A COSE_Encrypt0 message needs a key of key type Symmetric, but a key of key type ${String(key.keyType)} was given!`);
 
-        return this.decryptWith(key.privateKeyBytes(), ENCRYPT0_CONTEXT, options);
+        try {
+            const algorithm = options.expectedAlgorithm ?? this.algorithm;
+            if (algorithm !== null)
+                key.requireAlgorithm(algorithm);
+            key.requireOperation(CoseKeyOperation.Decrypt, CoseKeyOperation.UnwrapKey);
+            return this.decryptWith(key.privateKeyBytes(), ENCRYPT0_CONTEXT, options);
+        }
+        catch (error) {
+            return notDecrypted(error instanceof Error ? error.message : String(error));
+        }
 
     }
 
 
     /** Read a COSE_Encrypt0 message, tagged or not. */
-    public static parse(input: Uint8Array | CborValue): CoseEncrypt0 {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseEncrypt0 {
 
-        const { isTagged, items } = untag(input, COSE_ENCRYPT0_TAG, 3, 'COSE_Encrypt0');
+        const limits = resolveLimits(options);
+        const { isTagged, items } = untag(readCose(input, limits), COSE_ENCRYPT0_TAG, 3, 'COSE_Encrypt0');
 
         const [protectedBytes, unprotected, ciphertext] = items;
 
@@ -397,11 +416,14 @@ export class CoseEncrypt0 extends CoseEncryptedBase {
 
     /** The CBOR form of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.ciphertext);
+    }
 
+    #asCbor(ciphertext: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.ciphertext !== null ? cbor.bytes(this.ciphertext) : cbor.nullValue,
+            ciphertext !== null ? cbor.bytes(ciphertext) : cbor.nullValue,
         ]);
 
         return this.isTagged ? cbor.tag(COSE_ENCRYPT0_TAG, message) : message;
@@ -411,12 +433,12 @@ export class CoseEncrypt0 extends CoseEncryptedBase {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 
     public toString(): string {
-        return `COSE_Encrypt0${this.algorithm !== null ? ` ${this.algorithm.name}` : ''}, ${String(this.ciphertext?.length ?? 0)} bytes`;
+        return `COSE_Encrypt0${this.algorithm !== null ? ` ${this.algorithm.name}` : ''}, ${String(bodyOf(this)?.length ?? 0)} bytes`;
     }
 
 }
@@ -443,7 +465,8 @@ export class CoseEncrypt extends CoseEncryptedBase {
         if (recipients.length === 0)
             throw new CoseError('A COSE_Encrypt message must carry at least one recipient!');
 
-        this.recipients = [...recipients];
+        this.recipients = Object.freeze([...recipients]);
+        freezeRecord(this);
 
     }
 
@@ -539,9 +562,10 @@ export class CoseEncrypt extends CoseEncryptedBase {
 
 
     /** Read a COSE_Encrypt message, tagged or not. */
-    public static parse(input: Uint8Array | CborValue): CoseEncrypt {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseEncrypt {
 
-        const { isTagged, items } = untag(input, COSE_ENCRYPT_TAG, 4, 'COSE_Encrypt');
+        const limits = resolveLimits(options);
+        const { isTagged, items } = untag(readCose(input, limits), COSE_ENCRYPT_TAG, 4, 'COSE_Encrypt');
 
 
         const [protectedBytes, unprotected, ciphertext, recipients] = items;
@@ -552,7 +576,7 @@ export class CoseEncrypt extends CoseEncryptedBase {
         return new CoseEncrypt(bytesOfProtected(protectedBytes, 'COSE_Encrypt'),
                                CoseHeaders.parse(unprotected!),
                                ciphertextOf(ciphertext!, 'COSE_Encrypt'),
-                               recipients.items.map(each => CoseRecipient.parse(each)),
+                               parseRecipients(recipients.items, limits),
                                isTagged);
 
     }
@@ -560,11 +584,14 @@ export class CoseEncrypt extends CoseEncryptedBase {
 
     /** The CBOR form of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.ciphertext);
+    }
 
+    #asCbor(ciphertext: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.ciphertext !== null ? cbor.bytes(this.ciphertext) : cbor.nullValue,
+            ciphertext !== null ? cbor.bytes(ciphertext) : cbor.nullValue,
             cbor.array(this.recipients.map(each => each.toCbor())),
         ]);
 
@@ -575,7 +602,7 @@ export class CoseEncrypt extends CoseEncryptedBase {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 
@@ -588,12 +615,11 @@ export class CoseEncrypt extends CoseEncryptedBase {
 
 // ---------------------------------------------------------------- helpers ---
 
-function untag(input:    Uint8Array | CborValue,
+function untag(value:    CborValue,
                tag:      number,
                elements: number,
                what:     string): { isTagged: boolean; items: readonly (CborValue | undefined)[] } {
 
-    const value = input instanceof Uint8Array ? decode(input) : input;
 
     let isTagged = false;
     let message  = value;
@@ -708,8 +734,8 @@ function requireUsable(key: CoseKey, algorithm: CoseAlgorithm): void {
     if (key.keyType !== KEY_TYPE_SYMMETRIC)
         throw new CoseError(`An encrypted COSE message needs a key of key type Symmetric [RFC 9053, Section 4.1], but a key of key type ${String(key.keyType)} was given!`);
 
-    if (key.algorithm !== null && key.algorithm.id !== algorithm.id)
-        throw new CoseError(`This message is to be encrypted with '${algorithm.name}', but the key names '${key.algorithm.name}' [RFC 9053, Section 4.1]!`);
+    key.requireAlgorithm(algorithm);
+    key.requireOperation(CoseKeyOperation.Encrypt, CoseKeyOperation.WrapKey);
 
     const width = key.privateKeyBytes().length;
 

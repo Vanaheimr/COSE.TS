@@ -58,12 +58,14 @@
  * business performing.
  */
 
+export { DEFAULT_COSE_LIMITS, type CoseParseLimits } from './limits.ts';
+
 export { CoseError, notDecrypted, notVerified,
          VERIFIED }                                 from './errors.ts';
 export type { Decryption, NotVerified,
               Verification }                        from './errors.ts';
 
-export { bytesEqual, cbor, DETERMINISTIC,
+export { bytesEqual, cbor, CborError, DETERMINISTIC,
          NO_BYTES, PRESERVE }                       from './cbor.ts';
 
 export { canonicalizePayload,
@@ -114,7 +116,7 @@ export { CoseHeaders,
          verifyCriticalHeaderParameters,
          verifyInitializationVectors }              from './headers.ts';
 
-export { CoseKey, KEY_TYPE_AKP, KEY_TYPE_RSA,
+export { CoseKey, CoseKeyOperation, KEY_TYPE_AKP, KEY_TYPE_RSA,
          KEY_TYPE_SYMMETRIC, KeyLabel }             from './key.ts';
 export type { CoseKeyParts }                        from './key.ts';
 
@@ -127,6 +129,7 @@ export type { CertificateChainVerification,
               CertificateChainVerifyOptions,
               Sign1Options, VerifyOptions }         from './sign1.ts';
 
+export type { MultiVerifyOptions, SignatureVerification } from './sign.ts';
 export { COSE_SIGN_TAG, CoseSign }                  from './sign.ts';
 
 export { COSE_MAC0_TAG, CoseMac0, MAC0_CONTEXT }     from './mac0.ts';
@@ -166,6 +169,7 @@ export type { Asn1Node }                            from './asn1.ts';
 export { curveByOid, KeyUsage, oidOfCurve,
          signatureAlgorithmByOid, X509Certificate,
          X509Name }                                 from './x509.ts';
+export type { GeneralName, NameConstraints }        from './x509-extensions.ts';
 export type { BasicConstraints, NameAttribute }     from './x509.ts';
 
 export { CoseCertificateChain,

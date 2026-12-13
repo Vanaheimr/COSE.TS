@@ -32,17 +32,15 @@
  * identifier this implementation cannot act on is better refused where it
  * stands than turned into a signature that will not verify.
  *
- * What is NOT done, matching Styx so that the two agree about what an answer
- * means: no revocation, no name constraints, no certificate policies, no path
- * length beyond the CA flag itself. And a certificate says "this key belongs
- * to that subject, attested by someone I trust" — whether the subject may
- * state what it states is never a question a certificate answers.
+ * Chain validation applies the constraints in these certificates. The caller
+ * supplies the intended purpose, policy and any local revocation information.
  */
 
-import { contentsOf, contextTag, derBitString, derBitStringRaw,
+import { freezeRecord } from './snapshot.ts';
+import { derContents, contextTag, derBitString, derBitStringRaw,
          derBoolean, derInteger, derObjectIdentifier, derString,
          derTime, derUnsignedInteger,
-         DerReader, Tag }                 from './asn1.ts';
+         DerCursor, Tag }                 from './asn1.ts';
 import type { Asn1Node }                  from './asn1.ts';
 import { CoseAlgorithms, sameAlgorithm,
          verifyWith }                     from './algorithm.ts';
@@ -55,6 +53,8 @@ import type { DigestAlgorithm }           from './ecdsa.ts';
 import { CoseError, notVerified,
          VERIFIED }                       from './errors.ts';
 import type { Verification }              from './errors.ts';
+import { emptyExtensions, readPathExtension } from './x509-extensions.ts';
+import type { GeneralName, NameConstraints, PathExtensions } from './x509-extensions.ts';
 import { CoseKey }                        from './key.ts';
 
 
@@ -192,9 +192,15 @@ export class X509Name {
     public readonly encoded:     Uint8Array;
 
 
-    public constructor(attributes: readonly NameAttribute[], encoded: Uint8Array) {
-        this.attributes  = attributes;
+    private readonly rdns: readonly (readonly string[])[];
+
+    public constructor(attributes: readonly NameAttribute[], encoded: Uint8Array,
+                       rdns?: readonly (readonly string[])[]) {
+        const groups = rdns ?? attributes.map(each => [each.oid + '=' + normalize(each.value)]);
+        this.rdns = Object.freeze(groups.map(group => Object.freeze([...group])));
+        this.attributes  = Object.freeze(attributes.map(each => Object.freeze({ ...each })));
         this.encoded     = encoded;
+        freezeRecord(this);
     }
 
 
@@ -202,28 +208,33 @@ export class X509Name {
     public static parse(node: Asn1Node, what: string): X509Name {
 
         const attributes:  NameAttribute[]  = [];
-        const relatives                      = contentsOf(node, `${what}: the relative distinguished names`);
+        const rdns: string[][] = [];
+        const relatives                      = derContents(node, `${what}: the relative distinguished names`);
 
         while (!relatives.atEnd) {
 
             const set      = relatives.read(Tag.set);
-            const members  = contentsOf(set, `${what}: a relative distinguished name`);
+            const members  = derContents(set, `${what}: a relative distinguished name`);
 
+            const rdn: string[] = [];
             while (!members.atEnd) {
 
-                const pair  = contentsOf(members.read(Tag.sequence), `${what}: an attribute of the name`);
+                const pair  = derContents(members.read(Tag.sequence), `${what}: an attribute of the name`);
                 const oid   = derObjectIdentifier(pair.read(Tag.objectIdentifier), `${what}: an attribute type`);
                 const value = pair.read();
 
                 pair.expectEnd();
 
-                attributes.push({ oid, value: derString(value, `${what}: the value of the attribute ${oid}`) });
-
+                const text = derString(value, `${what}: the value of the attribute ${oid}`);
+                attributes.push({ oid, value: text });
+                rdn.push(oid + '=' + normalize(text));
             }
-
+            if (!rdn.length)
+                throw new CoseError('A relative distinguished name cannot be empty!');
+            rdns.push(rdn.sort());
         }
 
-        return new X509Name(attributes, node.encoded);
+        return new X509Name(attributes, node.encoded, rdns);
 
     }
 
@@ -241,12 +252,14 @@ export class X509Name {
         if (bytesEqual(this.encoded, other.encoded))
             return true;
 
-        if (this.attributes.length !== other.attributes.length)
-            return false;
+        return this.rdns.length === other.rdns.length && this.isWithin(other);
 
-        return this.attributes.every((each, index) =>
-            each.oid === other.attributes[index]!.oid &&
-            normalize(each.value) === normalize(other.attributes[index]!.value));
+    }
+
+    /** Test a directoryName subtree at complete RDN boundaries. */
+    public isWithin(base: X509Name): boolean {
+        return base.rdns.every((rdn, i) => this.rdns[i]?.length === rdn.length &&
+            rdn.every((value, j) => this.rdns[i]![j] === value));
 
     }
 
@@ -369,6 +382,18 @@ export class X509Certificate {
     /** The `keyUsage` extension as a bit array, when present. */
     public readonly keyUsage:         readonly boolean[] | null;
 
+    /** Purpose OIDs, or null when extendedKeyUsage is absent. */
+    public readonly extendedKeyUsage: readonly string[] | null;
+    /** Policy OIDs explicitly asserted by this certificate. */
+    public readonly certificatePolicies: readonly string[] | null;
+    /** Supported alternative names carried by this certificate. */
+    public readonly subjectAltNames: readonly GeneralName[];
+    public readonly hasSubjectAltName: boolean;
+    /** Subtrees that constrain the subjects certified by this CA. */
+    public readonly nameConstraints: NameConstraints | null;
+    /** Extension OIDs that prevent validation under the supported profile. */
+    public readonly unsupportedExtensions: readonly string[];
+
     /** The object identifiers of every extension marked critical. */
     public readonly criticalExtensions: readonly string[];
 
@@ -389,6 +414,7 @@ export class X509Certificate {
         basicConstraints:   BasicConstraints | null;
         keyUsage:           readonly boolean[] | null;
         criticalExtensions: readonly string[];
+        path: PathExtensions;
     }) {
         this.encoded             = fields.encoded;
         this.tbsBytes            = fields.tbsBytes;
@@ -405,6 +431,20 @@ export class X509Certificate {
         this.basicConstraints    = fields.basicConstraints;
         this.keyUsage            = fields.keyUsage;
         this.criticalExtensions  = fields.criticalExtensions;
+        this.extendedKeyUsage    = fields.path.extendedKeyUsage;
+        this.certificatePolicies = fields.path.certificatePolicies;
+        this.subjectAltNames     = fields.path.subjectAltNames;
+        this.hasSubjectAltName   = fields.path.hasSubjectAltName;
+        this.nameConstraints     = fields.path.nameConstraints;
+        this.unsupportedExtensions = fields.path.unsupportedExtensions;
+        for (const field of [this.basicConstraints, this.keyUsage, this.criticalExtensions,
+                             this.extendedKeyUsage, this.certificatePolicies, this.unsupportedExtensions])
+            if (field !== null)
+                Object.freeze(field);
+
+        // The entire DER, tbsCertificate and signature share the private
+        // buffer acquired at parse entry. Public getters still return copies.
+        freezeRecord(this, fields.encoded.buffer);
     }
 
 
@@ -421,13 +461,14 @@ export class X509Certificate {
      */
     public static parse(der: Uint8Array): X509Certificate {
 
+        // Own a single snapshot, even for Buffer views and shared input.
         const what        = 'This X.509 certificate';
-        const outer       = new DerReader(der, what);
+        const outer       = new DerCursor(new Uint8Array(der), what);
         const certificate = outer.read(Tag.sequence);
 
         outer.expectEnd();
 
-        const body                 = contentsOf(certificate, what);
+        const body                 = derContents(certificate, what);
         const tbs                  = body.read(Tag.sequence);
         const outerAlgorithmNode   = body.read(Tag.sequence);
         const signatureNode        = body.read(Tag.bitString);
@@ -435,14 +476,14 @@ export class X509Certificate {
         body.expectEnd();
 
         const outerAlgorithm  = algorithmIdentifier(outerAlgorithmNode, `${what}: the signature algorithm`);
-        const fields          = contentsOf(tbs, `${what}: the certificate body`);
+        const fields          = derContents(tbs, `${what}: the certificate body`);
 
         // The version is [0] EXPLICIT and defaults to v1 when absent, which
         // is the only reason it is optional.
         const versionNode  = fields.readOptional(contextTag(0));
         const version      = versionNode === null
                                  ? 1
-                                 : Number(derInteger(contentsOf(versionNode, `${what}: the version`).read(Tag.integer),
+                                 : Number(derInteger(derContents(versionNode, `${what}: the version`).read(Tag.integer),
                                                      `${what}: the version`)) + 1;
 
         if (version < 1 || version > 3)
@@ -452,7 +493,7 @@ export class X509Certificate {
         const innerAlgorithm    = algorithmIdentifier(fields.read(Tag.sequence), `${what}: the inner signature algorithm`);
         const issuer            = X509Name.parse(fields.read(Tag.sequence), `${what}: the issuer`);
 
-        const validity          = contentsOf(fields.read(Tag.sequence), `${what}: the validity period`);
+        const validity          = derContents(fields.read(Tag.sequence), `${what}: the validity period`);
         const notBefore         = derTime(validity.read(), `${what}: the start of the validity period`);
         const notAfter          = derTime(validity.read(), `${what}: the end of the validity period`);
 
@@ -485,7 +526,7 @@ export class X509Certificate {
 
         const extensionsNode  = fields.readOptional(contextTag(3));
         const extensions      = extensionsNode === null
-                                    ? { basicConstraints: null, keyUsage: null, critical: [] as string[] }
+                                    ? { basicConstraints: null, keyUsage: null, critical: [] as string[], path: emptyExtensions() }
                                     : parseExtensions(extensionsNode, what);
 
         fields.expectEnd();
@@ -509,6 +550,7 @@ export class X509Certificate {
             basicConstraints:    extensions.basicConstraints,
             keyUsage:            extensions.keyUsage,
             criticalExtensions:  extensions.critical,
+            path: extensions.path,
         });
 
     }
@@ -519,6 +561,8 @@ export class X509Certificate {
     /** Whether this certificate is within its validity period at the given instant. */
     public isValidAt(at: Date): Verification {
 
+        if (!Number.isFinite(at.getTime()))
+            return notVerified('Invalid certificate validation time!');
         if (at.getTime() < this.notBefore.getTime())
             return notVerified(`The certificate '${this.subject.toString()}' is not valid before ${iso(this.notBefore)}, and was checked at ${iso(at)}!`);
 
@@ -643,7 +687,7 @@ const iso = (value: Date): string => value.toISOString().replace(/\.\d{3}Z$/u, '
 /** An `AlgorithmIdentifier`: an object identifier and whatever it parameterizes. */
 function algorithmIdentifier(node: Asn1Node, what: string): { oid: string; parameters: Asn1Node | null } {
 
-    const fields = contentsOf(node, what);
+    const fields = derContents(node, what);
     const oid    = derObjectIdentifier(fields.read(Tag.objectIdentifier), what);
 
     const parameters = fields.atEnd ? null : fields.read();
@@ -683,7 +727,7 @@ function expectNoParameters(identifier: { oid: string; parameters: Asn1Node | nu
 /** An `AlgorithmIdentifier` within an EXPLICIT context tag, which is how RFC 4055 writes its parameters. */
 function taggedAlgorithm(node: Asn1Node, what: string): { oid: string; parameters: Asn1Node | null } {
 
-    const wrapper    = contentsOf(node, what);
+    const wrapper    = derContents(node, what);
     const identifier = algorithmIdentifier(wrapper.read(Tag.sequence), what);
 
     wrapper.expectEnd();
@@ -696,7 +740,7 @@ function taggedAlgorithm(node: Asn1Node, what: string): { oid: string; parameter
 /** An INTEGER within an EXPLICIT context tag, as a number. */
 function taggedInteger(node: Asn1Node, what: string): number {
 
-    const wrapper  = contentsOf(node, what);
+    const wrapper  = derContents(node, what);
     const value    = derInteger(wrapper.read(Tag.integer), what);
 
     wrapper.expectEnd();
@@ -786,7 +830,7 @@ function rsassaPssAlgorithm(parameters: Asn1Node | null,
     if (parameters.tag !== Tag.sequence)
         throw new CoseError(`${where}: expected a SEQUENCE`);
 
-    const fields       = contentsOf(parameters, where);
+    const fields       = derContents(parameters, where);
 
     const hashNode     = fields.readOptional(contextTag(0));
     const maskGenNode  = fields.readOptional(contextTag(1));
@@ -872,7 +916,7 @@ function rsassaPssAlgorithm(parameters: Asn1Node | null,
 function subjectPublicKey(node: Asn1Node, what: string): { publicKey:             CoseKey;
                                                              restrictedToRsassaPss: boolean } {
 
-    const fields    = contentsOf(node, `${what}: the subject public key info`);
+    const fields    = derContents(node, `${what}: the subject public key info`);
     const algorithm = algorithmIdentifier(fields.read(Tag.sequence), `${what}: the public key algorithm`);
     const bits      = derBitString(fields.read(Tag.bitString), `${what}: the public key`);
 
@@ -1004,12 +1048,12 @@ function rsaPublicKey(bits:      Uint8Array,
                       algorithm: CoseAlgorithm | null): CoseKey {
 
     const where     = `${what}: the RSA public key`;
-    const outer     = new DerReader(bits, where);
+    const outer     = new DerCursor(bits, where);
     const structure = outer.read(Tag.sequence);
 
     outer.expectEnd();
 
-    const fields  = contentsOf(structure, where);
+    const fields  = derContents(structure, where);
     const n       = derUnsignedInteger(fields.read(Tag.integer), `${where}: the modulus`);
     const e       = derUnsignedInteger(fields.read(Tag.integer), `${where}: the public exponent`);
 
@@ -1081,8 +1125,8 @@ function rawEcdsaSignature(der: Uint8Array, curve: CoseCurve | null, subject: st
         throw new CoseError(`The signature of the certificate '${subject}' can not be read without knowing the issuer's curve!`);
 
     const what     = `The ECDSA signature of the certificate '${subject}'`;
-    const outer    = new DerReader(der, what);
-    const sequence = contentsOf(outer.read(Tag.sequence), what);
+    const outer    = new DerCursor(der, what);
+    const sequence = derContents(outer.read(Tag.sequence), what);
 
     outer.expectEnd();
 
@@ -1128,10 +1172,13 @@ function parseExtensions(node: Asn1Node, what: string): {
     basicConstraints: BasicConstraints | null;
     keyUsage:         readonly boolean[] | null;
     critical:         string[];
+    path:             PathExtensions;
 } {
 
-    const list      = contentsOf(contentsOf(node, `${what}: the extensions`).read(Tag.sequence),
-                                 `${what}: the extensions`);
+    const wrapper = derContents(node, `${what}: the extensions`);
+    const list = derContents(wrapper.read(Tag.sequence), `${what}: the extensions`);
+    wrapper.expectEnd();
+    const path = emptyExtensions();
     const critical: string[] = [];
     const seen                = new Set<string>();
 
@@ -1140,7 +1187,7 @@ function parseExtensions(node: Asn1Node, what: string): {
 
     while (!list.atEnd) {
 
-        const extension  = contentsOf(list.read(Tag.sequence), `${what}: an extension`);
+        const extension  = derContents(list.read(Tag.sequence), `${what}: an extension`);
         const oid        = derObjectIdentifier(extension.read(Tag.objectIdentifier), `${what}: an extension identifier`);
 
         if (seen.has(oid))
@@ -1150,7 +1197,8 @@ function parseExtensions(node: Asn1Node, what: string): {
 
         const criticalNode = extension.peekIs(Tag.boolean) ? extension.read(Tag.boolean) : null;
 
-        if (criticalNode !== null && derBoolean(criticalNode, `${what}: the criticality of '${oid}'`))
+        const isCritical = criticalNode !== null && derBoolean(criticalNode, `${what}: the criticality of '${oid}'`);
+        if (isCritical)
             critical.push(oid);
 
         const value = extension.read(Tag.octetString);
@@ -1162,10 +1210,12 @@ function parseExtensions(node: Asn1Node, what: string): {
 
         else if (oid === OID_KEY_USAGE)
             keyUsage = parseKeyUsage(value, what);
+        else
+            readPathExtension(path, oid, value, isCritical, (name, context) => X509Name.parse(name, context));
 
     }
 
-    return { basicConstraints, keyUsage, critical };
+    return { basicConstraints, keyUsage, critical, path };
 
 }
 
@@ -1173,8 +1223,8 @@ function parseExtensions(node: Asn1Node, what: string): {
 function parseBasicConstraints(value: Asn1Node, what: string): BasicConstraints {
 
     const where     = `${what}: the basicConstraints extension`;
-    const outer     = new DerReader(value.content, where);
-    const sequence  = contentsOf(outer.read(Tag.sequence), where);
+    const outer     = derContents(value, where);
+    const sequence  = derContents(outer.read(Tag.sequence), where);
 
     outer.expectEnd();
 
@@ -1186,10 +1236,11 @@ function parseBasicConstraints(value: Asn1Node, what: string): BasicConstraints 
 
     sequence.expectEnd();
 
-    return {
-        certificateAuthority: caNode   === null ? false : derBoolean(caNode, where),
-        pathLength:           pathNode === null ? null  : Number(derInteger(pathNode, where)),
-    };
+    const certificateAuthority = caNode !== null && derBoolean(caNode, where);
+    const pathLength = pathNode === null ? null : Number(derInteger(pathNode, where));
+    if (pathLength !== null && (!certificateAuthority || !Number.isSafeInteger(pathLength) || pathLength < 0))
+        throw new CoseError('Invalid pathLenConstraint in basicConstraints!');
+    return { certificateAuthority, pathLength };
 
 }
 
@@ -1197,7 +1248,7 @@ function parseBasicConstraints(value: Asn1Node, what: string): BasicConstraints 
 function parseKeyUsage(value: Asn1Node, what: string): readonly boolean[] {
 
     const where               = `${what}: the keyUsage extension`;
-    const outer               = new DerReader(value.content, where);
+    const outer               = derContents(value, where);
     const { unusedBits, bytes } = derBitStringRaw(outer.read(Tag.bitString), where);
 
     outer.expectEnd();

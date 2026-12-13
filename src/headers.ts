@@ -19,6 +19,7 @@
  * countersignature is added to a message that is already finished.
  */
 
+import { snapshotEntries } from './snapshot.ts';
 import { algorithmFromCbor, algorithmToCbor }   from './algorithm.ts';
 import type { CoseAlgorithm }                   from './algorithm.ts';
 import { cbor, decode, encode, NO_BYTES }       from './cbor.ts';
@@ -37,13 +38,16 @@ export class CoseHeaders {
 
     public constructor(parameters: readonly CborEntry[] = []) {
 
-        this.parameters = [...parameters];
+        this.parameters = snapshotEntries(parameters);
+        Object.freeze(this);
 
-        for (let index = 0; index < this.parameters.length; index++) {
-            for (let other = 0; other < index; other++) {
-                if (sameLabel(this.parameters[index]![0], this.parameters[other]![0]))
-                    throw new CoseError(`The COSE header parameter '${headerLabelName(this.parameters[index]![0])}' was given more than once!`);
-            }
+        const labels = new Set<string | bigint>();
+        for (const [key] of this.parameters) {
+            if (key.type !== 'int' && key.type !== 'text')
+                continue;
+            if (labels.has(key.value))
+                throw new CoseError(`The COSE header parameter '${headerLabelName(key)}' was given more than once!`);
+            labels.add(key.value);
         }
 
     }
@@ -175,6 +179,12 @@ export class CoseHeaders {
 
         return algorithmFromCbor(value);
 
+    }
+
+    /** An absent alg permits an externally selected algorithm. An unsupported label does not. */
+    public permitsAlgorithm(algorithm: CoseAlgorithm): boolean {
+        const stated = this.get(label(HeaderLabel.algorithm));
+        return stated === null || (stated.type === 'int' && stated.value === BigInt(algorithm.id));
     }
 
     /** The key identifier (label 4), or null when absent or not a byte string. */

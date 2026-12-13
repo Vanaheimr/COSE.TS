@@ -8,14 +8,64 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+Planned for **0.17.0**.
+
+### Added
+
+- `CoseSign.verifyAll(keys, options)` requires one valid signature per
+  expected public key. `verifyThreshold(keys, n, options)` accepts a quorum
+  of distinct signers. Both deduplicate public key thumbprints and signature
+  bytes. `verifySignatures(keys, options)` returns individual outcomes and
+  failure reasons indexed by signature and key. All three support
+  per-signature external data and default to at most 4,096 candidate pairs.
+- `CoseParseLimits` sets per-call limits on message size, CBOR depth and
+  items, signature count, total recipients and recipient depth. The defaults
+  are 32 MiB, 64 levels, 65,536 items, 64 signatures, 128 recipients and
+  eight recipient levels. See `DEFAULT_COSE_LIMITS` and the README.
+- `CoseKeyOperation` and `keyOperations` configure permitted operations.
+  X.509 callers can specify an extended key usage, certificate policy and
+  synchronous revocation callback.
+
+### Changed
+
+- Messages, headers, keys, recipients and certificates copy byte arrays
+  on input and on public reads. To modify a message, build a new object
+  or edit the serialized bytes and parse them again. Nested collections
+  are frozen.
+- COSE parsing and encoding wrap codec failures in `CoseError`. Inspect
+  `cause` for the original `CborError`, now re-exported. The CBOR dependency
+  moves to `@vanaheimr/metrological-cbor` 0.13.0.
+- Message and recipient operations enforce key usage and algorithm
+  restrictions. Key import rejects duplicate labels. Certificate validation
+  checks path length, name constraints and critical extensions and tries
+  same-subject trust anchors. Restricted EKUs require an application purpose.
+- The minimum Node.js runtime is 20.19.0.
+
+### Performance
+
+- X.509 parsing shares a private DER buffer across nested fields and keeps
+  public byte access isolated. Single-octet OID arcs skip bigint arithmetic.
+- CI checks DER buffer ownership, signature input reuse and paired timing
+  budgets for EC, RSA-PSS and post-quantum certificate parsing and 1 MiB
+  Sign1 messages. Run the timing checks with `npm run test:perf`.
+- Reuse owned payload and ciphertext buffers internally during verification
+  and serialization. Avoid a second copy of independently decoded bodies.
+  Prepare the signature input once per signer across candidate keys.
+  Header duplicate detection now uses a set.
+
 ### Development
 
-- **The development tooling moved within its ranges**, by an `npm update`:
-  eslint 10.16.0 → 10.17.0, tsx 4.23.15 → 4.23.16 and `@types/node` 26.6.11 →
-  26.6.12, with rollup 4.71.0 and minimatch 11.0.13 among the transitive
-  updates. Only the lock file changes; `npm audit` reports nothing. TypeScript
-  stays at 6, because typedoc 0.28.20 and typescript-eslint 8.75.0 still accept
-  nothing past 6.0.x.
+- `npm run test:interop` checks byte equality and verification in both
+  directions with Styx for detached three-party signing and the complete
+  encrypted charging record. The nightly workflow runs this comparison.
+- Added regression tests for modified nested signatures, duplicate signers,
+  key restrictions, certificate policy, byte ownership, codec errors and
+  resource boundaries. `npm run bench` measures large messages, post-quantum
+  keys, multi-signature verification and certificate operations.
+- CI tests Node.js 22, 24 and 26, the built package on 20.19.0 and three
+  browser engines through Playwright. Nightly dependency resolution ignores
+  the lock file. Updated ESLint, tsx, Node types and transitive development
+  dependencies within their existing ranges.
 
 ## [0.16.1] — 2026-12-09
 

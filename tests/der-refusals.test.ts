@@ -83,6 +83,13 @@ describe('the DER boolean reader', () => {
 
 describe('the DER object identifier reader', () => {
 
+    it('mixes short arcs with a multi-byte first pair and a large integer arc', () => {
+        // 2.999.0.127.128.2^56.1
+        const large = '81' + '80'.repeat(7) + '00';
+        expect(derObjectIdentifier(node('06108837007F8100' + large + '01'), 'test'))
+            .toBe('2.999.0.127.128.72057594037927936.1');
+    });
+
     it('refuses an empty OBJECT IDENTIFIER', () => {
         expect(() => derObjectIdentifier(node('0600'), 'test')).toThrow(CoseError);
     });
@@ -95,6 +102,11 @@ describe('the DER object identifier reader', () => {
 
 
 describe('the DER string reader', () => {
+
+    it('keeps UTF-8 fields independent across a decoding failure', () => {
+        expect(() => derString(node('0C01C3'), 'test')).toThrow(CoseError);
+        expect(derString(node('0C02C3A4'), 'test')).toBe('\u00e4');
+    });
 
     it('reads a BMPString as UTF-16BE', () => {
         expect(derString(node('1E0400410042'), 'test')).toBe('AB');

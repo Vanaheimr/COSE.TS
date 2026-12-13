@@ -1,0 +1,25 @@
+/*
+ * Copyright (c) 2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * This file is part of Vanaheimr COSE <https://github.com/Vanaheimr/COSE.TS>
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import assert from 'node:assert/strict';
+import { CborError, CoseAlgorithms, CoseCurves, CoseError, CoseKey, CoseSign, CoseSign1 } from '@vanaheimr/cose';
+
+const key = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(1),
+                                      { algorithm: CoseAlgorithms.ESP256 });
+const bytes = CoseSign1.sign(new TextEncoder().encode('measurement'), key).toBytes();
+assert.ok(CoseSign1.parse(bytes).verify(key.publicKey()).verified);
+
+const peer = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(2),
+                                       { algorithm: CoseAlgorithms.ESP256 });
+const message = CoseSign.parse(CoseSign.sign(bytes, key).addSignature(peer).toBytes());
+message.signatures[0].signature.fill(0);
+assert.ok(message.verifyAll([peer.publicKey(), key.publicKey()]).verified);
+assert.ok(message.verifyThreshold([key.publicKey()], 1).verified);
+const rows = message.verifySignatures([key.publicKey(), peer.publicKey()]);
+assert.deepEqual(rows.map(row => row.results.map(r => r.verified)), [[true, false], [false, true]]);
+assert.throws(() => CoseSign.parse(message.toBytes(), { maxSignatures: 1 }), CoseError);
+assert.throws(() => CoseSign.parse(Uint8Array.of(0xff)),
+              error => error instanceof CoseError && error.cause instanceof CborError);

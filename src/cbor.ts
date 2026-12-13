@@ -32,10 +32,11 @@
  * where deterministic encoding is what the specification asks for.
  */
 
-export { cbor }        from '@vanaheimr/metrological-cbor';
+export { cbor, CborError } from '@vanaheimr/metrological-cbor';
 export type { CborValue } from '@vanaheimr/metrological-cbor';
 
-import { cbor }        from '@vanaheimr/metrological-cbor';
+import { CoseError } from './errors.ts';
+import { cbor, CborError } from '@vanaheimr/metrological-cbor';
 import type { CborValue } from '@vanaheimr/metrological-cbor';
 
 
@@ -47,19 +48,32 @@ export type CborEntry = readonly [CborValue, CborValue];
  * Encoder options for reproducing foreign bytes: no sorting, no float
  * re-widening. What was read is what is written.
  */
-export const PRESERVE = { mapKeys: 'preserve', floats: 'preserve' } as const;
+export const PRESERVE = Object.freeze({ mapKeys: 'preserve', floats: 'preserve' } as const);
 
 
 /**
  * Encoder options for the deterministic encoding of RFC 8949 Section 4.2.1,
  * which RFC 9679 requires for a COSE Key Thumbprint.
  */
-export const DETERMINISTIC = { mapKeys: 'sorted', floats: 'shortest' } as const;
+export const DETERMINISTIC = Object.freeze({ mapKeys: 'sorted', floats: 'shortest' } as const);
 
 
-/** Encode a value as the bytes of a COSE message or structure. */
-export const encode = (value: CborValue): Uint8Array =>
-    cbor.encode(value, PRESERVE);
+/** Expose a single error type at the COSE boundary and retain the codec diagnostic. */
+function withCodecErrors<T>(operation: () => T): T {
+    try {
+        return operation();
+    }
+    catch (error) {
+        if (error instanceof CborError)
+            throw new CoseError(error.message, { cause: error });
+        throw error;
+    }
+}
+
+
+/** Encode a COSE message, structure or deterministic key thumbprint input. */
+export const encode = (value: CborValue, options: typeof PRESERVE | typeof DETERMINISTIC = PRESERVE): Uint8Array =>
+    withCodecErrors(() => cbor.encode(value, options));
 
 
 /**
@@ -71,8 +85,8 @@ export const encode = (value: CborValue): Uint8Array =>
  * COSE — and would refuse them *after* the signature over the protected part
  * would have verified.
  */
-export const decode = (data: Uint8Array): CborValue =>
-    cbor.decode(data, { strict: false });
+export const decode = (data: Uint8Array, limits = { maxDepth: 64, maxItems: 65_536 }): CborValue =>
+    withCodecErrors(() => cbor.decode(data, { strict: false, limits }));
 
 
 /** Whether two byte strings are equal. */

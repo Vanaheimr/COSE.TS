@@ -39,20 +39,22 @@
  * that, and it is why `COSE_Mac0` exists.
  */
 
+import { readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { bodyOf, freezeRecord } from './snapshot.ts';
 import { macWith, verifyMacWith }            from './algorithm.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
-import { bytesEqual, cbor, decode,
+import { bytesEqual, cbor,
          encode, NO_BYTES }                  from './cbor.ts';
 import type { CborValue }                    from './cbor.ts';
 import { CoseError, notVerified, VERIFIED }  from './errors.ts';
 import type { Verification }                 from './errors.ts';
 import { CoseHeaders,
          verifyCriticalHeaderParameters }    from './headers.ts';
-import { KEY_TYPE_SYMMETRIC }                from './key.ts';
+import { CoseKeyOperation, KEY_TYPE_SYMMETRIC } from './key.ts';
 import type { CoseKey }                      from './key.ts';
 import { HeaderLabel, label }                from './labels.ts';
 import { canonicalizePayload }               from './payload.ts';
-import { CoseRecipient,
+import { type CoseRecipient, parseRecipients,
          requireRecipientsCompatible }       from './recipient.ts';
 import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import type { X509Certificate }              from './x509.ts';
@@ -153,15 +155,16 @@ export class CoseMac {
         this.unprotectedHeader     = unprotectedHeader ?? CoseHeaders.empty;
         this.payload               = payload;
         this.tag                   = tag;
-        this.recipients            = [...recipients];
+        this.recipients            = Object.freeze([...recipients]);
         this.isTagged              = isTagged;
+        freezeRecord(this);
 
     }
 
 
     /** Whether the payload is detached. */
     public get isDetached(): boolean {
-        return this.payload === null;
+        return bodyOf(this) === null;
     }
 
     /** The MAC algorithm, protected bucket first. */
@@ -192,7 +195,7 @@ export class CoseMac {
     public toBeMaced(options: { externalAad?:     Uint8Array | null;
                                 detachedPayload?: Uint8Array | null } = {}): Uint8Array {
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Mac message');
 
@@ -229,6 +232,8 @@ export class CoseMac {
         if (contentKey.keyType !== KEY_TYPE_SYMMETRIC)
             throw new CoseError(`A COSE_Mac message needs a content key of key type Symmetric, but a key of key type ${String(contentKey.keyType)} was given!`);
 
+        contentKey.requireAlgorithm(algorithm);
+        contentKey.requireOperation(CoseKeyOperation.MacCreate);
         requireRecipientsCompatible(recipients, 'A COSE_Mac message');
 
         const protectedHeader = new CoseHeaders([
@@ -289,7 +294,7 @@ export class CoseMac {
         if (algorithm.value.family !== 'hmac')
             return notVerified(`The COSE algorithm '${algorithm.value.name}' is not a message authentication algorithm: a COSE_Mac message can not be authenticated with a signature algorithm!`);
 
-        const payload = resolvePayload(this.payload,
+        const payload = resolvePayload(bodyOf(this),
                                        options.detachedPayload ?? null,
                                        'this COSE_Mac message');
 
@@ -341,9 +346,10 @@ export class CoseMac {
     // --------------------------------------------------------- serialization
 
     /** Read a COSE_Mac message, tagged or not. */
-    public static parse(input: Uint8Array | CborValue): CoseMac {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseMac {
 
-        const value = input instanceof Uint8Array ? decode(input) : input;
+        const limits = resolveLimits(options);
+        const value = readCose(input, limits);
 
         let isTagged = false;
         let message  = value;
@@ -385,7 +391,7 @@ export class CoseMac {
                            CoseHeaders.parse(unprotected),
                            payload.type === 'bytes' ? payload.value : null,
                            tag.value,
-                           recipients.items.map(each => CoseRecipient.parse(each)),
+                           parseRecipients(recipients.items, limits),
                            isTagged);
 
     }
@@ -393,11 +399,14 @@ export class CoseMac {
 
     /** The CBOR form of this message. */
     public toCbor(): CborValue {
+        return this.#asCbor(this.payload);
+    }
 
+    #asCbor(payload: Uint8Array | null): CborValue {
         const message = cbor.array([
             cbor.bytes(this.protectedHeaderBytes),
             this.unprotectedHeader.toCbor(),
-            this.payload !== null ? cbor.bytes(this.payload) : cbor.nullValue,
+            payload !== null ? cbor.bytes(payload) : cbor.nullValue,
             cbor.bytes(this.tag),
             cbor.array(this.recipients.map(each => each.toCbor())),
         ]);
@@ -409,7 +418,7 @@ export class CoseMac {
 
     /** The CBOR encoding of this message. */
     public toBytes(): Uint8Array {
-        return encode(this.toCbor());
+        return encode(this.#asCbor(bodyOf(this)));
     }
 
 

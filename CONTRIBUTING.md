@@ -8,6 +8,9 @@ missing feature.
 
 ## Getting started
 
+Use Node 22.18+, 24.11+ or 26+ on the respective release lines for development.
+The published runtime supports Node 20.19.0 and later.
+
 ```bash
 npm ci
 npm run verify
@@ -67,6 +70,20 @@ messages, issues and pull requests.
    style choice.
 
 ## Tests
+
+After building, run `npx playwright install chromium firefox webkit` once
+and `npm run test:browser` to exercise the built package in all three engines.
+Run `node scripts/runtime-smoke.mjs` to check the package import.
+
+`npm run bench` measures ES256, ML-DSA-44, composite signing and verification,
+certificate parsing and chain validation. It reports the median of five
+warmed-up batches. Compare runs on the same machine and Node version.
+
+Run `npm run test:perf` on an idle host, separately from coverage. It checks
+paired timing budgets for certificate parsing and large Sign1 messages.
+The README lists the reference operations and thresholds. Investigate both
+sides of a failed comparison before changing a budget. Keep deterministic
+work checks in `tests/performance.test.ts` so they run with the normal suite.
 
 - Golden vectors are somebody else's published bytes — RFC 9052, RFC 9338,
   RFC 6979, RFC 4231, the worked record of the Metrological CBOR

@@ -37,7 +37,7 @@ import { pow }                                 from '@noble/curves/abstract/modu
 import { describe, expect, it }                from 'vitest';
 
 import { cbor, CoseAlgorithms, CoseCurves,
-         CoseKey, CoseSign1, KEY_TYPE_RSA,
+         CoseKey, CoseKeyOperation, CoseSign1, KEY_TYPE_RSA,
          KeyLabel, rsaSign, rsaVerify }        from '../src/index.ts';
 import type { CoseAlgorithm, DigestAlgorithm,
               RsaPrivateKey }                  from '../src/index.ts';
@@ -290,6 +290,17 @@ describe('COSE_Sign1 with an RSA key', () => {
 
         expect(altered.verify(key.publicKey()).verified).toBe(false);
 
+    });
+
+    it('preserves RSA operation restrictions when importing and exporting a key', () => {
+        const signer = CoseKey.fromRsaPrivateKey(RSA, { algorithm: CoseAlgorithms.PS256,
+                                                       keyOperations: [CoseKeyOperation.Sign] });
+        const verifier = CoseKey.fromRsaPrivateKey(RSA, { algorithm: CoseAlgorithms.PS256,
+                                                         keyOperations: [CoseKeyOperation.Verify] });
+        const message = CoseSign1.sign(CONTENT, CoseKey.parse(signer.toBytes()));
+        expect(message.verify(CoseKey.parse(signer.publicKey().toBytes())).verified).toBe(false);
+        expect(message.verify(verifier.publicKey()).verified).toBe(true);
+        expect(() => CoseSign1.sign(CONTENT, verifier)).toThrow(/key_ops/u);
     });
 
     it('does not let the two key shapes substitute for each other', () => {

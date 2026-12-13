@@ -20,6 +20,7 @@
  * certificate learns nothing from its hash.
  */
 
+import { freezeRecord } from './snapshot.ts';
 import { algorithmById, CoseAlgorithms }               from './algorithm.ts';
 import type { CoseAlgorithm }                          from './algorithm.ts';
 import { cbor }                                        from './cbor.ts';
@@ -28,6 +29,7 @@ import { CoseError, notVerified, VERIFIED }            from './errors.ts';
 import type { Verification }                           from './errors.ts';
 import type { DigestAlgorithm }                        from './ecdsa.ts';
 import type { CoseKey }                                from './key.ts';
+import { permitsNames } from './x509-extensions.ts';
 import { KeyUsage, X509Certificate }                   from './x509.ts';
 
 
@@ -43,6 +45,16 @@ export interface ChainValidationOptions {
      * days.
      */
     readonly at?:  Date;
+
+    /** Require this explicit extendedKeyUsage OID on the signer and respect issuer restrictions. */
+    readonly requiredExtendedKeyUsage?: string;
+
+    /** Require the same explicit policy OID on the signer and each intermediate. */
+    readonly requiredCertificatePolicy?: string;
+
+    /** Local, synchronous check on each non-anchor. Only an explicit good status passes. */
+    readonly checkRevocation?: (certificate: X509Certificate, issuer: X509Certificate,
+                                at: Date) => 'good' | 'revoked' | 'unknown';
 
 }
 
@@ -78,7 +90,8 @@ export class CoseCertificateChain {
         if (certificates.length === 0)
             throw new CoseError('A certificate chain must hold at least one certificate!');
 
-        this.certificates = [...certificates];
+        this.certificates = Object.freeze([...certificates]);
+        Object.freeze(this);
 
     }
 
@@ -166,9 +179,9 @@ export class CoseCertificateChain {
      * signed the message — without that binding a perfectly valid chain says
      * nothing about the message it travelled with.
      *
-     * Not checked, and the same list as Styx so that the two agree about what
-     * a pass means: revocation, name constraints, certificate policies, and
-     * path length beyond the CA flag.
+     * Path length and name constraints apply to every issuer, including
+     * configured anchors. Applications supply their intended usage and policy
+     * and may consult local revocation data through the options.
      */
     public validate(trustAnchors: readonly X509Certificate[],
                     options:      ChainValidationOptions = {}): Verification {
@@ -204,28 +217,32 @@ export class CoseCertificateChain {
 
         const last = this.certificates[this.certificates.length - 1]!;
 
-        // Either the chain ends *at* an anchor, or it ends at something an
-        // anchor issued — the anchor itself need not travel.
-        if (!trustAnchors.some(anchor => anchor.equals(last))) {
-
-            const issuer = trustAnchors.find(anchor => last.issuer.equivalentTo(anchor.subject));
-
-            if (issuer === undefined)
-                return notVerified(`The certificate chain ends at '${last.subject.toString()}', which is neither a trust anchor nor issued by one!`);
-
-            for (const check of [issuer.isValidAt(at), mayIssue(issuer), last.verifySignedBy(issuer)]) {
-
-                if (!check.verified)
-                    return check;
-
-            }
-
-        }
-
         if (!this.endEntity.allows(KeyUsage.digitalSignature))
             return notVerified(`The end-entity certificate '${this.endEntity.subject.toString()}' is not allowed to create digital signatures!`);
 
-        return VERIFIED;
+        if (trustAnchors.some(anchor => anchor.equals(last)))
+            return validatePath(this.certificates, at, options);
+
+        // Key rollover can leave multiple anchors with the same subject.
+        // A matching name is a candidate until the entire path checks out.
+        let failure = notVerified(`The certificate chain ends at '${last.subject.toString()}', which is neither a trust anchor nor issued by one!`);
+        for (const issuer of trustAnchors) {
+            if (!last.issuer.equivalentTo(issuer.subject))
+                continue;
+            const issued = last.verifySignedBy(issuer);
+            if (!issued.verified) {
+                failure = issued;
+                continue;
+            }
+            const valid = issuer.isValidAt(at);
+            const allowed = mayIssue(issuer);
+            const result = !valid.verified ? valid : !allowed.verified ? allowed
+                         : validatePath([...this.certificates, issuer], at, options);
+            if (result.verified)
+                return result;
+            failure = result;
+        }
+        return failure;
 
     }
 
@@ -234,6 +251,68 @@ export class CoseCertificateChain {
         return this.certificates.map(each => each.subject.toString()).join(' <- ');
     }
 
+}
+
+
+/** A complete, signature-checked path in leaf-first order including its anchor. */
+function validatePath(path: readonly X509Certificate[], at: Date, options: ChainValidationOptions): Verification {
+    const purpose = options.requiredExtendedKeyUsage;
+    const policy = options.requiredCertificatePolicy;
+    if (policy === '2.5.29.32.0' || purpose === '2.5.29.37.0')
+        return notVerified('An application must request a specific policy or purpose OID!');
+
+    let intermediates = 0;
+    for (const [index, certificate] of path.entries()) {
+        const subject = certificate.subject.toString();
+        if (certificate.unsupportedExtensions.length)
+            return notVerified(`Unsupported X.509 extension on '${subject}': ${certificate.unsupportedExtensions.join(', ')}!`);
+
+        const usage = certificate.extendedKeyUsage;
+        if (purpose !== undefined) {
+            if ((index === 0 && !usage?.includes(purpose)) ||
+                (usage && !usage.includes(purpose) && !usage.includes('2.5.29.37.0')))
+                return notVerified(`Certificate '${subject}' does not permit extendedKeyUsage '${purpose}'!`);
+        }
+        else if (usage && !usage.includes('2.5.29.37.0'))
+            return notVerified(`Certificate '${subject}' restricts extendedKeyUsage. Specify requiredExtendedKeyUsage!`);
+
+        if (policy !== undefined && (index === 0 || index < path.length - 1) &&
+            !certificate.certificatePolicies?.includes(policy))
+            return notVerified(`Certificate '${subject}' does not assert certificate policy '${policy}'!`);
+
+        const limit = certificate.basicConstraints?.pathLength;
+        if (limit !== null && limit !== undefined && intermediates > limit)
+            return notVerified(`Certificate '${subject}' exceeds its pathLenConstraint of ${String(limit)}!`);
+
+        if (certificate.nameConstraints) {
+            if (!certificate.isCertificateAuthority)
+                return notVerified('Only a CA may impose name constraints!');
+            for (let child = 0; child < index; child++) {
+                const below = path[child]!;
+                if (child !== 0 && below.issuer.equivalentTo(below.subject))
+                    continue;
+                if (!permitsNames(certificate.nameConstraints, below))
+                    return notVerified(`Certificate '${below.subject.toString()}' violates name constraints of '${subject}'!`);
+            }
+        }
+        if (index > 0 && !certificate.issuer.equivalentTo(certificate.subject))
+            intermediates++;
+    }
+
+    if (options.checkRevocation) {
+        for (let index = 0; index < path.length - 1; index++) {
+            const certificate = path[index]!;
+            try {
+                const status = options.checkRevocation(certificate, path[index + 1]!, new Date(at));
+                if (status !== 'good')
+                    return notVerified(`Revocation status for '${certificate.subject.toString()}' is ${status === 'revoked' ? 'revoked' : 'unknown'}!`);
+            }
+            catch {
+                return notVerified(`Revocation check failed for '${certificate.subject.toString()}'!`);
+            }
+        }
+    }
+    return VERIFIED;
 }
 
 
@@ -273,6 +352,7 @@ export class CoseCertificateHash {
     public constructor(algorithm: CoseAlgorithm, value: Uint8Array) {
         this.algorithm  = algorithm;
         this.value      = value;
+        freezeRecord(this);
     }
 
 

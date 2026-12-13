@@ -61,6 +61,9 @@ export function resolveAlgorithm(protectedHeader:   CoseHeaders,
             reason: `${what} was signed with the algorithm '${stated.name}', but the algorithm '${algorithm.name}' was expected!`,
         };
 
+    if (!protectedHeader.permitsAlgorithm(algorithm) || !unprotectedHeader.permitsAlgorithm(algorithm))
+        return { ok: false, reason: `${what} has a conflicting or unsupported alg header!` };
+
     return { ok: true, value: algorithm };
 
 }

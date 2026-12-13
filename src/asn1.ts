@@ -86,21 +86,18 @@ export interface Asn1Node {
 
 
 /**
- * A cursor over a sequence of DER records.
- *
- * The `what` is carried only so that a failure can say which structure was
- * being read; a message naming a byte offset and nothing else is a message
- * that has to be debugged rather than read.
+ * Internal cursor over DER. The nodes borrow their parent's buffer for
+ * the duration of a parse. Never hand them to public callers.
  */
-export class DerReader {
+export class DerCursor {
 
-    private readonly data:  Uint8Array;
+    readonly #data:         Uint8Array;
     private readonly what:  string;
     private          at:    number;
 
 
     public constructor(data: Uint8Array, what: string) {
-        this.data  = data;
+        this.#data  = data;
         this.what  = what;
         this.at    = 0;
     }
@@ -108,13 +105,13 @@ export class DerReader {
 
     /** Whether every record has been read. */
     public get atEnd(): boolean {
-        return this.at >= this.data.length;
+        return this.at >= this.#data.length;
     }
 
 
     /** The octets not yet read. */
     public get remaining(): Uint8Array {
-        return this.data.subarray(this.at);
+        return this.#data.slice(this.at);
     }
 
 
@@ -135,10 +132,10 @@ export class DerReader {
 
         const start = this.at;
 
-        if (this.at + 2 > this.data.length)
-            this.fail(`a DER record needs at least two octets, and only ${String(this.data.length - this.at)} remain`);
+        if (this.at + 2 > this.#data.length)
+            this.fail(`a DER record needs at least two octets, and only ${String(this.#data.length - this.at)} remain`);
 
-        const tag = this.data[this.at++]!;
+        const tag = this.#data[this.at++]!;
 
         if ((tag & 0x1f) === 0x1f)
             this.fail('a DER identifier of more than one octet is not something a certificate contains');
@@ -146,7 +143,7 @@ export class DerReader {
         if (expectedTag !== undefined && tag !== expectedTag)
             this.fail(`expected the DER tag 0x${expectedTag.toString(16).padStart(2, '0')}, but found 0x${tag.toString(16).padStart(2, '0')}`);
 
-        const first = this.data[this.at++]!;
+        const first = this.#data[this.at++]!;
 
         let length: number;
 
@@ -166,16 +163,16 @@ export class DerReader {
             if (count > 8)
                 this.fail(`a length of ${String(count)} octets is longer than anything a certificate can hold`);
 
-            if (this.at + count > this.data.length)
+            if (this.at + count > this.#data.length)
                 this.fail('the long-form length runs past the end of the data');
 
-            if (this.data[this.at] === 0x00)
+            if (this.#data[this.at] === 0x00)
                 this.fail('a DER length must not be encoded with a leading zero octet');
 
             length = 0;
 
             for (let index = 0; index < count; index++)
-                length = length * 256 + this.data[this.at++]!;
+                length = length * 256 + this.#data[this.at++]!;
 
             if (length < 0x80)
                 this.fail(`the length ${String(length)} must be encoded in the short form`);
@@ -185,14 +182,14 @@ export class DerReader {
 
         }
 
-        if (this.at + length > this.data.length)
-            this.fail(`a record claims ${String(length)} octets, and only ${String(this.data.length - this.at)} remain`);
+        if (this.at + length > this.#data.length)
+            this.fail(`a record claims ${String(length)} octets, and only ${String(this.#data.length - this.at)} remain`);
 
-        const content = this.data.subarray(this.at, this.at + length);
+        const content = this.#data.subarray(this.at, this.at + length);
 
         this.at += length;
 
-        return { tag, content, encoded: this.data.subarray(start, this.at) };
+        return { tag, content, encoded: this.#data.subarray(start, this.at) };
 
     }
 
@@ -200,7 +197,7 @@ export class DerReader {
     /** Read the next record when it carries the given tag, else read nothing. */
     public readOptional(tag: number): Asn1Node | null {
 
-        if (this.atEnd || this.data[this.at] !== tag)
+        if (this.atEnd || this.#data[this.at] !== tag)
             return null;
 
         return this.read(tag);
@@ -210,7 +207,7 @@ export class DerReader {
 
     /** Whether a record with the given tag comes next. */
     public peekIs(tag: number): boolean {
-        return !this.atEnd && this.data[this.at] === tag;
+        return !this.atEnd && this.#data[this.at] === tag;
     }
 
 
@@ -218,8 +215,65 @@ export class DerReader {
     public expectEnd(): void {
 
         if (!this.atEnd)
-            this.fail(`${String(this.data.length - this.at)} octets follow the structure and should not`);
+            this.fail(`${String(this.#data.length - this.at)} octets follow the structure and should not`);
 
+    }
+
+}
+
+
+export const derContents = (node: Asn1Node, what: string): DerCursor =>
+    new DerCursor(node.content, what);
+
+
+/**
+ * A cursor over a sequence of DER records.
+ *
+ * The `what` is carried only so that a failure can say which structure was
+ * being read; a message naming a byte offset and nothing else is a message
+ * that has to be debugged rather than read.
+ */
+export class DerReader {
+
+    readonly #cursor: DerCursor;
+
+    public constructor(data: Uint8Array, what: string) {
+        this.#cursor = new DerCursor(new Uint8Array(data), what);
+    }
+
+    /** Whether every record has been read. */
+    public get atEnd(): boolean {
+        return this.#cursor.atEnd;
+    }
+
+    /** A copy of the octets not yet read. */
+    public get remaining(): Uint8Array {
+        return this.#cursor.remaining;
+    }
+
+    /** Read one immutable record, optionally requiring a specific tag. */
+    public read(expectedTag?: number): Asn1Node {
+        const { tag, content, encoded } = this.#cursor.read(expectedTag);
+        return Object.freeze({
+            tag,
+            get content() { return content.slice(); },
+            get encoded() { return encoded.slice(); },
+        });
+    }
+
+    /** Read the next record when it carries the given tag, else read nothing. */
+    public readOptional(tag: number): Asn1Node | null {
+        return this.peekIs(tag) ? this.read(tag) : null;
+    }
+
+    /** Whether a record with the given tag comes next. */
+    public peekIs(tag: number): boolean {
+        return this.#cursor.peekIs(tag);
+    }
+
+    /** Insist that nothing follows the structure. */
+    public expectEnd(): void {
+        this.#cursor.expectEnd();
     }
 
 }
@@ -281,9 +335,8 @@ export function derUnsignedInteger(node: Asn1Node, what: string): Uint8Array {
     if (derInteger(node, what) <= 0n)
         throw new CoseError(`${what}: expected a positive DER INTEGER`);
 
-    return node.content[0] === 0x00
-               ? node.content.subarray(1)
-               : node.content;
+    const bytes = node.content;
+    return bytes[0] === 0x00 ? bytes.subarray(1) : bytes;
 
 }
 
@@ -310,18 +363,19 @@ export function derBitString(node: Asn1Node, what: string): Uint8Array {
 /** A DER BIT STRING with its unused-bit count, which `keyUsage` needs. */
 export function derBitStringRaw(node: Asn1Node, what: string): { unusedBits: number; bytes: Uint8Array } {
 
-    if (node.content.length === 0)
+    const content = node.content;
+    if (content.length === 0)
         throw new CoseError(`${what}: a DER BIT STRING needs at least its unused-bit count`);
 
-    const unusedBits = node.content[0]!;
+    const unusedBits = content[0]!;
 
     if (unusedBits > 7)
         throw new CoseError(`${what}: a DER BIT STRING can not have ${String(unusedBits)} unused bits`);
 
-    if (unusedBits !== 0 && node.content.length === 1)
+    if (unusedBits !== 0 && content.length === 1)
         throw new CoseError(`${what}: an empty DER BIT STRING must declare zero unused bits`);
 
-    return { unusedBits, bytes: node.content.subarray(1) };
+    return { unusedBits, bytes: content.subarray(1) };
 
 }
 
@@ -329,16 +383,17 @@ export function derBitStringRaw(node: Asn1Node, what: string): { unusedBits: num
 /** A DER BOOLEAN. DER admits exactly two encodings, and 0x01 is not one of them. */
 export function derBoolean(node: Asn1Node, what: string): boolean {
 
-    if (node.content.length !== 1)
+    const content = node.content;
+    if (content.length !== 1)
         throw new CoseError(`${what}: a DER BOOLEAN is one octet`);
 
-    if (node.content[0] === 0x00)
+    if (content[0] === 0x00)
         return false;
 
-    if (node.content[0] === 0xff)
+    if (content[0] === 0xff)
         return true;
 
-    throw new CoseError(`${what}: a DER BOOLEAN is 0x00 or 0xFF, but was 0x${node.content[0]!.toString(16).padStart(2, '0')}`);
+    throw new CoseError(`${what}: a DER BOOLEAN is 0x00 or 0xFF, but was 0x${content[0]!.toString(16).padStart(2, '0')}`);
 
 }
 
@@ -365,6 +420,13 @@ export function derObjectIdentifier(node: Asn1Node, what: string): string {
     for (let index = 0; index < bytes.length; index++) {
 
         const octet = bytes[index]!;
+
+        // Most arcs in certificate OIDs after the first pair fit in one
+        // octet. Multi-octet arcs retain the full bigint range.
+        if (!started && octet < 128 && arcs.length > 0) {
+            arcs.push(String(octet));
+            continue;
+        }
 
         if (!started && octet === 0x80)
             throw new CoseError(`${what}: an arc of a DER OBJECT IDENTIFIER must be minimally encoded`);
@@ -405,6 +467,8 @@ export function derObjectIdentifier(node: Asn1Node, what: string): string {
 }
 
 
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
 /** A DER string, in whichever of the X.509 string types it was written. */
 export function derString(node: Asn1Node, what: string): string {
 
@@ -424,7 +488,7 @@ export function derString(node: Asn1Node, what: string): string {
         return Array.from(node.content, each => String.fromCharCode(each)).join('');
 
     try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(node.content);
+        return utf8Decoder.decode(node.content);
     }
     catch {
         // `fatal: true` makes the platform throw its own TypeError, which was

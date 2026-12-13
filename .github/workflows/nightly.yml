@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['20', '22', '24', 'latest']
+        node: ['22', '24', '26', 'latest']
 
     steps:
 
@@ -45,7 +45,7 @@ jobs:
         # and of the curve library in particular, where a changed default has
         # already cost this project a day: @noble/curves normalises ECDSA's
         # `s` to its low form unless told otherwise, and COSE does not.
-        run: npm install
+        run: npm install --package-lock=false
 
       - name: Type check
         run: npm run typecheck
@@ -71,6 +71,7 @@ jobs:
 
       - run: npm ci
 
+      - run: npm run build
       - run: npm run test:coverage
 
       - uses: actions/upload-artifact@v7
@@ -101,6 +102,30 @@ jobs:
         env:
           COSE_FUZZ_RUNS: '200000'
         run: npm run test:fuzz -- --reporter=dot
+
+  interop:
+    name: Cross-sign against Styx
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: COSE.TS
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: Vanaheimr/Styx
+          path: Styx
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - run: npm ci
+        working-directory: COSE.TS
+      - run: npm run test:interop
+        working-directory: COSE.TS
 
   audit:
     name: Dependency audit

@@ -24,9 +24,12 @@
  * in.
  */
 
-import { algorithmFromCbor, algorithmToCbor } from './algorithm.ts';
+import { readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { freezeRecord, snapshotCbor, snapshotEntries } from './snapshot.ts';
+import { algorithmFromCbor, algorithmToCbor,
+         resolveCurve }                       from './algorithm.ts';
 import type { CoseAlgorithm }                 from './algorithm.ts';
-import { bytesEqual, cbor, decode, DETERMINISTIC,
+import { bytesEqual, cbor, DETERMINISTIC,
          encode }                             from './cbor.ts';
 import type { CborEntry, CborValue }          from './cbor.ts';
 import { curveById, KEY_TYPE_EC2,
@@ -35,7 +38,7 @@ import type { CoseCurve }                     from './curve.ts';
 import { decompressY, digest, isOnCurve,
          publicKeyFor }                       from './ecdsa.ts';
 import type { DigestAlgorithm }               from './ecdsa.ts';
-import { eddsaPublicKeyFor }                  from './eddsa.ts';
+import { eddsaPublicKeyFor, isEddsaCurve }                  from './eddsa.ts';
 import { isEcdhCurve, montgomeryPublicKeyFor } from './ecdh.ts';
 import { CoseError }                          from './errors.ts';
 import { isMldsaParameterSet, MLDSA_SEED_SIZE,
@@ -51,6 +54,14 @@ export const KEY_TYPE_AKP = 7;
 
 /** Key type 4, a shared secret [RFC 9053, Section 7.3]. */
 export const KEY_TYPE_SYMMETRIC = 4;
+
+/** Registered key operations, RFC 9052 Table 5. */
+export const CoseKeyOperation = {
+    Sign: 1, Verify: 2, Encrypt: 3, Decrypt: 4, WrapKey: 5, UnwrapKey: 6,
+    DeriveKey: 7, DeriveBits: 8, MacCreate: 9, MacVerify: 10,
+} as const;
+
+export type CoseKeyOperation = typeof CoseKeyOperation[keyof typeof CoseKeyOperation];
 
 /** Key type 3, an RSA key [RFC 8230, Section 4]. */
 export const KEY_TYPE_RSA = 3;
@@ -139,6 +150,8 @@ function padded(value: Uint8Array, width: number, what: string): Uint8Array {
 export interface CoseKeyParts {
     readonly keyIdentifier?:  Uint8Array | null;
     readonly algorithm?:      CoseAlgorithm | null;
+    /** Restrict the operations allowed on this key. Omit for unrestricted use. */
+    readonly keyOperations?:  readonly CoseKeyOperation[];
 }
 
 
@@ -219,10 +232,17 @@ export class CoseKey {
 
 
     private constructor(fields: CoseKeyFields) {
+        const ops = fields.keyOperations;
+        if (ops !== null) {
+            if (ops.type !== 'array' || ops.items.some(op => op.type !== 'int' && op.type !== 'text'))
+                throw new CoseError('COSE key_ops must be an array of integer or text labels!');
+            if (!ops.items.length && (fields.d !== null || !hasAgreementCurve(fields)))
+                throw new CoseError('Only a public key for key agreement may have empty key_ops!');
+        }
         this.keyType        = fields.keyType;
         this.keyIdentifier  = fields.keyIdentifier;
         this.algorithm      = fields.algorithm;
-        this.keyOperations  = fields.keyOperations;
+        this.keyOperations  = ops === null ? null : snapshotCbor(ops);
         this.curveId        = fields.curveId;
         this.x              = fields.x;
         this.y              = fields.y;
@@ -237,8 +257,9 @@ export class CoseKey {
         this.dP             = fields.dP;
         this.dQ             = fields.dQ;
         this.qInv           = fields.qInv;
-        this.other          = fields.other;
-        this.additional     = fields.additional;
+        this.other          = fields.other === null ? null : snapshotCbor(fields.other);
+        this.additional     = snapshotEntries(fields.additional);
+        freezeRecord(this);
     }
 
 
@@ -271,6 +292,54 @@ export class CoseKey {
         return new CoseKey({ ...this.fields, ...overrides });
     }
 
+
+    /** Whether key_ops permits this operation. Unregistered labels grant no permissions. */
+    public allowsOperation(operation: CoseKeyOperation): boolean {
+        const ops = this.keyOperations;
+        return ops === null || (ops.type === 'array' &&
+            ops.items.some(item => item.type === 'int' && item.value === BigInt(operation)));
+    }
+
+    /** Require one of the operations allowed by the algorithm for this use. */
+    public requireOperation(...operations: CoseKeyOperation[]): void {
+        if (!operations.some(operation => this.allowsOperation(operation)))
+            throw new CoseError(`COSE key_ops does not permit the requested operation (${operations.join(' or ')})!`);
+    }
+
+    /** Enforce the key's algorithm restriction independently of application expectations. */
+    public requireAlgorithm(algorithm: CoseAlgorithm): void {
+        if (this.algorithm !== null && this.algorithm.id !== algorithm.id)
+            throw new CoseError(`Requested '${algorithm.name}', but the key names '${this.algorithm.name}'!`);
+
+        if (algorithm.signing) {
+            const family = algorithm.family;
+            if (family === 'rsapss' || family === 'rsapkcs1') {
+                if (this.keyType !== KEY_TYPE_RSA)
+                    throw new CoseError(`The COSE algorithm '${algorithm.name}' needs an RSA key!`);
+                return;
+            }
+            if (this.keyType === KEY_TYPE_RSA)
+                throw new CoseError(`The COSE algorithm '${algorithm.name}' cannot use the parameters of an RSA key!`);
+            if (family === 'mldsa' || family === 'composite') {
+                if (this.keyType !== KEY_TYPE_AKP || this.algorithm === null)
+                    throw new CoseError('A signature with an algorithm key pair needs an AKP key with an algorithm!');
+                return;
+            }
+            const curve = this.requireCurve();
+            if (curve.keyType !== this.keyType || this.keyType !== (family === 'ecdsa' ? KEY_TYPE_EC2 : KEY_TYPE_OKP))
+                throw new CoseError(`The key type does not match '${algorithm.name}' and '${curve.name}'!`);
+            if (family === 'eddsa' && !isEddsaCurve(curve))
+                throw new CoseError(`'${curve.name}' is not an EdDSA signature curve!`);
+            resolveCurve(algorithm, curve);
+        }
+        else if (algorithm.family === 'ecdh-direct' || algorithm.family === 'ecdh-keywrap') {
+            const curve = this.requireCurve();
+            if (curve.keyType !== this.keyType || !isEcdhCurve(curve))
+                throw new CoseError('ECDH requires a compatible EC2 or OKP key!');
+        }
+        else if (this.keyType !== KEY_TYPE_SYMMETRIC || algorithm.family === 'none')
+            throw new CoseError(`Incompatible key type for '${algorithm.name}'!`);
+    }
 
     /** The curve of this key, or null when it names none or an unregistered one. */
     public get curve(): CoseCurve | null {
@@ -515,15 +584,24 @@ export class CoseKey {
      * that it is wrong; the refusal belongs at the point where the key would
      * be used, where the error can say what was expected.
      *
-     * A duplicate label takes its last value, which is what a lenient CBOR map
-     * does everywhere else in COSE.
+     * Reject ambiguous keys before choosing a parser or applying restrictions.
      */
-    public static parse(input: CborValue | Uint8Array): CoseKey {
+    public static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseKey {
 
-        const value = input instanceof Uint8Array ? decode(input) : input;
+        const limits = resolveLimits(options);
+        const value = readCose(input, limits);
 
         if (value.type !== 'map')
             throw new CoseError(`A COSE key must be a CBOR map, but was a CBOR ${value.type}!`);
+
+        const labels = new Set<string | bigint>();
+        for (const [label] of value.entries) {
+            if (label.type !== 'int' && label.type !== 'text')
+                throw new CoseError('A COSE key label must be an integer or text!');
+            if (labels.has(label.value))
+                throw new CoseError('A COSE key label must not appear more than once!');
+            labels.add(label.value);
+        }
 
         // First the key type, because it decides what −1 and −2 mean. Reading
         // it in a pass of its own rather than relying on it arriving first
@@ -597,8 +675,6 @@ export class CoseKey {
                     break;
 
                 case KeyLabel.keyOperations:
-                    if (item.type !== 'array')
-                        throw new CoseError('The key operations of a COSE key must be an array!');
                     keyOperations = item;
                     break;
 
@@ -683,8 +759,6 @@ export class CoseKey {
                     break;
 
                 case KeyLabel.keyOperations:
-                    if (item.type !== 'array')
-                        throw new CoseError('The key operations of a COSE key must be an array!');
                     keyOperations = item;
                     break;
 
@@ -763,8 +837,6 @@ export class CoseKey {
                     break;
 
                 case KeyLabel.keyOperations:
-                    if (item.type !== 'array')
-                        throw new CoseError('The key operations of a COSE key must be an array!');
                     keyOperations = item;
                     break;
 
@@ -847,8 +919,6 @@ export class CoseKey {
                     break;
 
                 case KeyLabel.keyOperations:
-                    if (item.type !== 'array')
-                        throw new CoseError('The key operations of a COSE key must be an array!');
                     keyOperations = item;
                     break;
 
@@ -1098,7 +1168,12 @@ export class CoseKey {
         if (this.keyType === KEY_TYPE_SYMMETRIC)
             throw new CoseError('A COSE key of key type Symmetric has no public half [RFC 9053, Section 7.3]!');
 
-        return this.copy({ d: null, priv: null, p: null, q: null, dP: null, dQ: null, qInv: null, other: null });
+        // ECDH permits derivation only on the private half (RFC 9053 §6.3).
+        const keyOperations = this.keyOperations?.type === 'array' &&
+            hasAgreementCurve(this.fields) &&
+            this.keyOperations.items.every(op => op.type === 'int' && (op.value === 7n || op.value === 8n))
+                ? cbor.array([]) : this.keyOperations;
+        return this.copy({ keyOperations, d: null, priv: null, p: null, q: null, dP: null, dQ: null, qInv: null, other: null });
 
     }
 
@@ -1254,7 +1329,13 @@ export class CoseKey {
      * and the CRT parameters beside the private exponent — a scalar handed to
      * it would be a key only in the sense that it is a number.
      */
-    public signingKey(): Uint8Array | RsaPrivateKey {
+    public signingKey(algorithm = this.algorithm): Uint8Array | RsaPrivateKey {
+        this.requireOperation(CoseKeyOperation.Sign);
+        if (algorithm !== null) {
+            if (!algorithm.signing)
+                throw new CoseError(`'${algorithm.name}' is not a signature algorithm!`);
+            this.requireAlgorithm(algorithm);
+        }
         return this.keyType === KEY_TYPE_RSA
                    ? rsaPrivateKeyOf(this)
                    : this.privateKeyBytes();
@@ -1262,7 +1343,13 @@ export class CoseKey {
 
 
     /** The public key material a verification is handed, in the same two shapes. */
-    public verificationKey(): Uint8Array | RsaPublicKey {
+    public verificationKey(algorithm = this.algorithm): Uint8Array | RsaPublicKey {
+        this.requireOperation(CoseKeyOperation.Verify);
+        if (algorithm !== null) {
+            if (!algorithm.signing)
+                throw new CoseError(`'${algorithm.name}' is not a signature algorithm!`);
+            this.requireAlgorithm(algorithm);
+        }
 
         if (this.keyType !== KEY_TYPE_RSA)
             return this.publicKeyBytes();
@@ -1296,7 +1383,7 @@ export class CoseKey {
             if (this.curveId === null || this.x === null || this.y === null)
                 throw new CoseError('The thumbprint of a COSE key of key type EC2 needs its curve and both of its coordinates!');
 
-            return cbor.encode(cbor.map([
+            return encode(cbor.map([
                 [cbor.int(KeyLabel.keyType), cbor.int(this.keyType)],
                 [cbor.int(KeyLabel.curve),   cbor.int(this.curveId)],
                 [cbor.int(KeyLabel.x),       cbor.bytes(this.x)],
@@ -1310,7 +1397,7 @@ export class CoseKey {
             if (this.curveId === null || this.x === null)
                 throw new CoseError('The thumbprint of a COSE key of key type OKP needs its curve and its public key!');
 
-            return cbor.encode(cbor.map([
+            return encode(cbor.map([
                 [cbor.int(KeyLabel.keyType), cbor.int(this.keyType)],
                 [cbor.int(KeyLabel.curve),   cbor.int(this.curveId)],
                 [cbor.int(KeyLabel.x),       cbor.bytes(this.x)],
@@ -1323,7 +1410,7 @@ export class CoseKey {
             if (this.algorithm === null || this.pub === null)
                 throw new CoseError('The thumbprint of a COSE key of key type AKP needs its algorithm and its public key!');
 
-            return cbor.encode(cbor.map([
+            return encode(cbor.map([
                 [cbor.int(KeyLabel.keyType),   cbor.int(this.keyType)],
                 [cbor.int(KeyLabel.algorithm), algorithmToCbor(this.algorithm)],
                 [cbor.int(KeyLabel.pub),       cbor.bytes(this.pub)],
@@ -1336,7 +1423,7 @@ export class CoseKey {
             if (this.n === null || this.e === null)
                 throw new CoseError('The thumbprint of a COSE key of key type RSA needs its modulus and its public exponent!');
 
-            return cbor.encode(cbor.map([
+            return encode(cbor.map([
                 [cbor.int(KeyLabel.keyType), cbor.int(this.keyType)],
                 [cbor.int(KeyLabel.n),       cbor.bytes(this.n)],
                 [cbor.int(KeyLabel.e),       cbor.bytes(this.e)],
@@ -1355,7 +1442,7 @@ export class CoseKey {
             // precomputed table. It is a usable identifier for a randomly
             // chosen key of at least 128 bits and MUST NOT be used for
             // passwords or anything like them.
-            return cbor.encode(cbor.map([
+            return encode(cbor.map([
                 [cbor.int(KeyLabel.keyType), cbor.int(this.keyType)],
                 [cbor.int(KeyLabel.k),       cbor.bytes(this.k)],
             ]), DETERMINISTIC);
@@ -1406,13 +1493,21 @@ export class CoseKey {
 }
 
 
+/** Whether a key can have the empty public key_ops of ECDH. */
+function hasAgreementCurve(fields: CoseKeyFields): boolean {
+    const curve = fields.curveId === null ? null : curveById(fields.curveId);
+    return curve !== null && fields.keyType === curve.keyType && isEcdhCurve(curve);
+}
+
+
 /** The fields every key starts from, before its key type fills any in. */
 function empty(keyType: number, parts: CoseKeyParts): CoseKeyFields {
     return {
         keyType,
         keyIdentifier:  parts.keyIdentifier ?? null,
         algorithm:      parts.algorithm     ?? null,
-        keyOperations:  null,
+        keyOperations:  parts.keyOperations === undefined ? null
+                            : cbor.array(parts.keyOperations.map(op => cbor.int(op))),
         curveId:        null,
         x:              null,
         y:              null,

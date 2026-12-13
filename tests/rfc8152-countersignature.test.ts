@@ -22,7 +22,7 @@
 import { describe, expect, it }              from 'vitest';
 
 import { cbor, CoseAlgorithms, CoseCurves,
-         CoseHeaders, CoseKey, CoseSign1 }   from '../src/index.ts';
+         CoseHeaders, CoseKey, CoseKeyOperation, CoseSign1 }   from '../src/index.ts';
 import { CONTENT, hex, KEY_11, unhex }       from './vectors.ts';
 
 
@@ -73,6 +73,14 @@ describe('the countersignature of RFC 8152', () => {
         // And the body signature, which is a separate question.
         expect(message.verify(ED25519)).toStrictEqual({ verified: true });
 
+    });
+
+    it('requires permission to verify a legacy countersignature', () => {
+        const message = CoseSign1.parse(SIGNED1_01);
+        const restricted = CoseKey.fromOkpPublicKey(CoseCurves.Ed25519, ED25519.publicKeyBytes(),
+                                                    { keyOperations: [CoseKeyOperation.Sign] });
+        expect(message.verifyRfc8152Countersignature(message.rfc8152Countersignatures[0]!, restricted).verified)
+            .toBe(false);
     });
 
     it('verifies both of them, each with its own key only', () => {

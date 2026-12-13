@@ -59,6 +59,7 @@ bug report from somebody's bundler.
 npm install @vanaheimr/cose
 ```
 
+The runtime requires Node.js 20.19.0 or later, or a modern browser.
 The package is ESM, with one bundled `dist/index.js` and per-module type
 declarations. There is deliberately no `.cjs` twin: every runtime dependency
 ships as ESM only, so a CommonJS build would promise a compatibility its own
@@ -211,6 +212,36 @@ checks that the order really is the order, and the conformance suite signs with
 them and compares the bytes against Bouncy Castle's own brainpoolP320r1. A
 single wrong digit survives none of the three.
 
+### Key usage restrictions
+
+`CoseKey` accepts `keyOperations` in its creation options and preserves the
+COSE `key_ops` array (label 4) on import. The numeric values follow
+[RFC 9052 Table 5](https://www.rfc-editor.org/rfc/rfc9052#table-5).
+
+```typescript
+import { CoseAlgorithms, CoseCurves, CoseKey, CoseKeyOperation } from '@vanaheimr/cose';
+
+const key = CoseKey.fromPrivateScalar(CoseCurves.P256, privateScalar, {
+    algorithm: CoseAlgorithms.ESP256,
+    keyOperations: [CoseKeyOperation.Sign, CoseKeyOperation.Verify],
+});
+```
+
+Omitting `key_ops` leaves operations unrestricted by this field. Unknown labels
+grant no permissions. `allowsOperation` checks this field alone. The message
+APIs also check the key type, curve and algorithm. An explicit
+`expectedAlgorithm` must agree with the key and the message. An incompatible
+key raises `CoseError` on creation and fails verification or decryption on
+receipt. A recipient that cannot use a key is skipped.
+
+For ECDH, the private key needs derive key or derive bits when restricted.
+The public key must have absent or empty operations. Calling `publicKey()` on
+a key restricted to derivation produces an empty list. For AES key wrap and
+content encryption the allowed operation pairs follow
+[RFC 9053](https://www.rfc-editor.org/rfc/rfc9053#section-6.2.1).
+Raw byte functions such as `signWith` have no access to COSE key metadata.
+Provision keys and their restrictions from a trusted source.
+
 ### Message authentication is not signing
 
 `CoseMac0` is the structural twin of `CoseSign1`: four elements in the same
@@ -320,6 +351,8 @@ may have only this one recipient — or **ECDH-ES + A128KW** (192, 256) wraps
 the content key with it, so any number of recipients can each receive it.
 
 ```typescript
+import { CoseAlgorithms, CoseEncrypt, CoseRecipient } from '@vanaheimr/cose';
+
 const { recipient, contentKey } =
     CoseRecipient.ecdhDirect(theirPublicKey, ephemeralKey, CoseAlgorithms.A128GCM);
 
@@ -458,9 +491,29 @@ certificates, that the chain ends at an anchor or at something an anchor
 issued, and that the end-entity certificate is allowed to create signatures at
 all. `x5t`, when present, must name the certificate that travelled.
 
-Not checked, and the same list as Styx so that the two agree about what a pass
-means: revocation, name constraints, certificate policies, and path length
-beyond the CA flag itself.
+Issuers, including configured anchors, enforce `pathLenConstraint` and
+permitted and excluded name subtrees for directory names, DNS, email, URI hosts
+and IPv4/IPv6 addresses. Each issuer's restrictions apply independently.
+Self-issued intermediates are exempt from the name check and the path length
+count. If several candidate anchors have the same subject, validation tries
+each until one succeeds. Unsupported critical extensions fail validation.
+
+`CoseCertificateChain.validate` and `CoseSign1.verifyWithCertificateChain`
+accept the same path options.
+
+- `requiredExtendedKeyUsage` requires the specified purpose OID on the leaf.
+  Issuer EKUs must also allow it. A restrictive EKU requires the caller to
+  supply the intended purpose.
+- `requiredCertificatePolicy` requires the exact policy OID on the signer and
+  every intermediate. This is a strict, explicit policy profile. It does not
+  expand `anyPolicy` or construct an RFC 5280 policy tree. Policy mappings,
+  policy constraints, inhibitAnyPolicy and critical policy qualifiers cause
+  rejection. Omit the option when no specific policy is required.
+- `checkRevocation(certificate, issuer, at)` is an optional synchronous
+  callback for each certificate below the anchor. Return `'good'`, `'revoked'`
+  or `'unknown'`. Only `'good'` passes. Exceptions also fail validation.
+  Without this callback no revocation check takes place. The library never
+  downloads a CRL or contacts an OCSP responder.
 
 The DER is read here rather than by a library, in
 [`src/asn1.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/asn1.ts) and [`src/x509.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/x509.ts), and the reason
@@ -533,7 +586,7 @@ library has no business performing.
 ## Signing and verifying
 
 ```typescript
-import { CoseAlgorithms, CoseCurves, CoseKey, CoseSign1 } from './src/index.ts';
+import { CoseAlgorithms, CoseCurves, CoseKey, CoseSign1 } from '@vanaheimr/cose';
 
 const key      = CoseKey.fromPrivateScalar(CoseCurves.P256, privateScalar,
                                            { algorithm: CoseAlgorithms.ES256 });
@@ -548,9 +601,16 @@ if (!result.verified)
     console.log(result.reason);
 ```
 
-A failed verification is not an exception — it is the expected outcome of
-checking untrusted data — so it comes back as a result carrying the reason.
-Malformed input, which is a different kind of wrong, throws `CoseError`.
+A failed verification returns `{ verified: false, reason }`. Malformed COSE
+input throws `CoseError`. When the CBOR codec rejects the input or cannot
+encode a COSE structure, `error.cause` holds the original `CborError`.
+Both classes are exported from `@vanaheimr/cose`. Calling the raw
+`cbor.decode()` or `cbor.encode()` directly still exposes the codec's errors.
+
+Messages, headers, keys and certificates copy byte arrays on input and on
+read, including nested CBOR byte strings and Node.js buffers. You can edit
+the returned bytes without changing the object. To modify a message, build
+a new one or edit a copy from `toBytes()` and parse it again.
 
 Signing is **deterministic** ([RFC 6979](https://www.rfc-editor.org/rfc/rfc6979)):
 the nonce is derived from the private key and the message rather than drawn at
@@ -574,6 +634,81 @@ same reason: an authentication tag covers bytes exactly as a signature does.
 
 Whenever the signing key does not live in this process, `toBeSigned()` hands
 out exactly the byte string that has to be signed.
+
+## Verifying multiple signatures
+
+Supply the expected public keys from your application's trust configuration.
+
+```typescript
+import { CoseSign } from '@vanaheimr/cose';
+
+const message = CoseSign.parse(bytes);
+const keys = [meterPublicKey, stationPublicKey, operatorPublicKey];
+
+const unanimous = message.verifyAll(keys);
+const quorum = message.verifyThreshold(keys, 2);
+
+if (!quorum.verified)
+    console.log(quorum.reason);
+```
+
+- `verifyAll(keys)` requires exactly one valid signature per expected key.
+  Missing, duplicate or extra signatures fail the check.
+- `verifyThreshold(keys, n)` accepts at least `n` distinct valid signers.
+  Extra or invalid signatures may be present. A non-positive, fractional
+  or unreachable threshold returns a failed verification.
+- Both count each public key thumbprint and each signature byte string at
+  most once. Two keys can share a `kid`. Changing a `kid` never adds a vote.
+
+Both methods accept the usual verification options as their final argument,
+including `detachedPayload` and `externalAad`. For different external data
+per signature, supply `externalAadForSignature(signature, index)`. It
+overrides `externalAad` and receives the zero-based index in wire order.
+
+For diagnostics, `verifySignatures(keys, options)` checks every pair. Each
+row identifies a signature in wire order and contains one result per input
+key in caller order. Failure reasons are the same as for `verify()`. A
+duplicate key produces another column. Use `verifyThreshold()` for counting.
+
+```typescript
+import { CoseSign } from '@vanaheimr/cose';
+
+const message = CoseSign.parse(bytes, { maxSignatures: 8 });
+for (const { signatureIndex, results } of message.verifySignatures(keys)) {
+    for (const result of results) {
+        if (!result.verified)
+            console.log(signatureIndex, result.keyIndex, result.reason);
+    }
+}
+```
+
+## Resource limits
+
+The message and key parsers accept an optional second argument of type
+`CoseParseLimits`. The table lists the defaults exported as
+`DEFAULT_COSE_LIMITS`. These are library defaults that applications can
+tighten per call.
+
+| Option | Default | Scope |
+| --- | ---: | --- |
+| `maxMessageBytes` | 32 MiB | Whole input before decoding, or the encoded size of a supplied CBOR value |
+| `maxDepth` | 64 | Outer CBOR nesting depth, with the root at zero. The hard ceiling is 64 |
+| `maxItems` | 65,536 | Data items in the outer CBOR tree, including map keys |
+| `maxSignatures` | 64 | Signatures in Sign, or the Sign1 signature plus countersignatures under labels 7 and 11 |
+| `maxRecipients` | 128 | Total across all branches in Encrypt, Mac or a standalone recipient |
+| `maxRecipientDepth` | 8 | Recipient levels, counting the roots as level one |
+
+An exceeded parsing limit throws `CoseError`. The codec also limits individual
+byte and text strings to 16 MiB. Protected header byte strings are decoded
+separately with the default depth and item limits. Payloads are opaque.
+Apply limits again when opening an embedded message and bound detached data
+and the number of application-level layers at the transport boundary.
+
+The three multi-key methods accept `maxVerificationPairs` in the verification
+options. They check the number of signatures times the number of supplied
+keys before any signature checks. Above the default of 4,096 pairs,
+`verifyAll()` and `verifyThreshold()` return a failed verification and
+`verifySignatures()` throws `CoseError` without returning partial results.
 
 ## Five things that are easy to get wrong
 
@@ -694,13 +829,53 @@ very same bytes. Styx checks its own RSA this way against the RSA of .NET, so
 the conformance suite then compares two implementations that each already
 agree with a third.
 
+## Local cross-signing and benchmarks
+
+`npm run test:interop` builds a small .NET 11 runner against a sibling
+[Styx checkout](https://github.com/Vanaheimr/Styx) at
+`../Styx/Styx/Styx.csproj`. Set the `StyxProject` environment variable to
+an absolute project path for a different layout. TypeScript and C# each
+create and verify a detached three-signer message with individual external
+data and a key-wrapped encrypted charging transaction. The test verifies
+the two meter readings, station signature and operator countersignature,
+rejects incorrect external data and checks byte equality in both directions.
+The nightly workflow runs this test against Styx's current default branch.
+
+`npm run bench` reports median milliseconds per operation and throughput
+over five warmed-up batches. It covers ES256, ML-DSA-44, composite keys,
+1 KiB to 8 MiB payloads, a three-by-three verification matrix, a two-of-three
+quorum, EC, RSA-PSS and post-quantum certificates, and chain validation.
+Compare runs on the same machine and runtime. Reading a payload allocates
+a copy. Cache that copy when reading it repeatedly.
+
+The X.509 parser copies the DER input once. Nested records, the signed
+certificate body and the signature share that private buffer. Public DER
+and certificate byte getters still return independent copies.
+
+`npm test` checks buffer ownership and the number of signature inputs built
+when verifying several keys. `npm run test:perf` also checks timing in CI.
+It alternates each operation with a reference operation on the same host
+and takes the median of seven paired ratios after warm-up.
+
+| Operation | Reference | Maximum ratio |
+| --- | --- | ---: |
+| Parse EC certificate | Validate the pre-parsed meter chain | 1.5% |
+| Parse RSA-PSS certificate | Same chain validation | 2.3% |
+| Parse post-quantum certificate | Same chain validation | 1.7% |
+| Parse 1 MiB Sign1 | Decode the same CBOR bytes | 1.8× |
+| Serialize 1 MiB Sign1 | Encode the same CBOR tree | 1.6× |
+
+These ratios track relative overhead. A slowdown shared by both operations
+may leave the ratio unchanged. Use `npm run bench` to check absolute times.
+
 ## Continuous integration
 
 `ci.yml` installs everything from the lock file — the CBOR codec included,
 which since its first release arrives here the way it arrives everywhere —
 then type-checks both views of `src/`, assembles the same artifact a release
-would publish, and runs the vectors above on Node 20, 22 and 24 on Linux, and
-on Node 22 on Windows and macOS.
+would publish, and runs the vectors above on Node 22, 24 and 26 on Linux, and
+on Node 22 on Windows and macOS. A separate job runs the built package in
+Chromium, Firefox and WebKit and checks its public entry on Node 20.19.0.
 
 `nightly.yml` is a real drift detector rather than the same run on a timer.
 The foundations here — the CBOR codec and the `@noble` libraries — are

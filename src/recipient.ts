@@ -59,6 +59,8 @@
  * guarantee.
  */
 
+import { checkLimit, readCose, resolveLimits, type CoseParseLimits } from './limits.ts';
+import { freezeRecord } from './snapshot.ts';
 import { algorithmToCbor, CoseAlgorithms }   from './algorithm.ts';
 import type { CoseAlgorithm }                from './algorithm.ts';
 import { aesKeyUnwrap, aesKeyWrap }          from './aes.ts';
@@ -72,7 +74,8 @@ import type { PartyInfo }                    from './ecdh.ts';
 import type { DigestAlgorithm }              from './ecdsa.ts';
 import { CoseError }                         from './errors.ts';
 import { CoseHeaders }                       from './headers.ts';
-import { CoseKey, KEY_TYPE_SYMMETRIC }       from './key.ts';
+import { CoseKey, CoseKeyOperation,
+         KEY_TYPE_SYMMETRIC }                from './key.ts';
 import { HeaderLabel, label }                from './labels.ts';
 import { CoseCertificateHash }               from './x5chain.ts';
 import type { X509Certificate }              from './x509.ts';
@@ -157,7 +160,8 @@ export class CoseRecipient {
         this.protectedHeader       = CoseHeaders.parseProtected(protectedHeaderBytes);
         this.unprotectedHeader     = unprotectedHeader ?? CoseHeaders.empty;
         this.ciphertext            = ciphertext;
-        this.recipients            = [...recipients];
+        this.recipients            = Object.freeze([...recipients]);
+        freezeRecord(this);
 
     }
 
@@ -261,10 +265,8 @@ export class CoseRecipient {
         const kek       = keyEncryptionKey.privateKeyBytes();
         const algorithm = keyWrapAlgorithmFor(kek.length);
 
-        if (keyEncryptionKey.algorithm !== null &&
-            keyEncryptionKey.algorithm.id !== algorithm.id &&
-            keyEncryptionKey.algorithm.family === 'keywrap')
-            throw new CoseError(`The key-encryption key names '${keyEncryptionKey.algorithm.name}', but its ${String(kek.length)} bytes are '${algorithm.name}'!`);
+        keyEncryptionKey.requireAlgorithm(algorithm);
+        keyEncryptionKey.requireOperation(CoseKeyOperation.WrapKey, CoseKeyOperation.Encrypt);
 
         return new CoseRecipient(NO_BYTES,
                                  headersFor(algorithm,
@@ -310,7 +312,7 @@ export class CoseRecipient {
 
         const keyLength      = contentKeySizeOf(contentAlgorithm);
         const protectedBytes = protectedFor(algorithm);
-        const secret         = agree(ephemeralKey, recipientKey);
+        const secret         = agree(ephemeralKey, recipientKey, algorithm);
 
         const contentKey = hkdfDerive(hashOf(algorithm),
                                       secret,
@@ -351,7 +353,7 @@ export class CoseRecipient {
             throw new CoseError(`The COSE algorithm '${algorithm.name}' is not an ECDH key agreement with key wrap!`);
 
         const protectedBytes = protectedFor(algorithm);
-        const secret         = agree(ephemeralKey, recipientKey);
+        const secret         = agree(ephemeralKey, recipientKey, algorithm);
 
         const keyEncryptionKey = hkdfDerive(hashOf(algorithm),
                                             secret,
@@ -383,16 +385,16 @@ export class CoseRecipient {
      * from a right one, and saying more about which would say something about
      * the key.
      *
-     * `contentAlgorithm` is the algorithm of the enclosing message. Only
-     * direct key agreement needs it, because there the content key is derived
-     * *for* that algorithm; the enclosing message passes it in.
+     * The enclosing message supplies its content algorithm for direct key
+     * agreement and to enforce the restrictions on a directly shared key.
      */
     public contentKey(key:              CoseKey,
                       contentAlgorithm: CoseAlgorithm | null = null): Uint8Array | null {
 
         const algorithm = this.algorithm;
 
-        if (algorithm === null)
+        if (algorithm === null || !this.protectedHeader.permitsAlgorithm(algorithm) ||
+            !this.unprotectedHeader.permitsAlgorithm(algorithm))
             return null;
 
         if (algorithm.family === 'ecdh-direct' || algorithm.family === 'ecdh-keywrap')
@@ -401,21 +403,33 @@ export class CoseRecipient {
         if (key.keyType !== KEY_TYPE_SYMMETRIC)
             return null;
 
-        if (algorithm.family === 'direct') {
+        try {
+            if (algorithm.family === 'direct') {
+                // A direct recipient carries no wrapped bytes (RFC 9053 §6.1.1).
+                if (this.protectedHeaderBytes.length !== 0 || this.ciphertext.length !== 0)
+                    return null;
+                const content = contentAlgorithm ?? key.algorithm;
+                if (content !== null)
+                    key.requireAlgorithm(content);
+                if (content?.family === 'hmac')
+                    key.requireOperation(CoseKeyOperation.MacVerify);
+                else if (content?.family === 'aesgcm' || content?.family === 'chacha20poly1305')
+                    key.requireOperation(CoseKeyOperation.Decrypt, CoseKeyOperation.UnwrapKey);
+                else if (key.keyOperations !== null || content !== null)
+                    return null;
+                return key.privateKeyBytes();
+            }
 
-            // "When this algorithm is used, the 'protected' field MUST be zero
-            // length" [RFC 9053, §6.1.1] — and a non-empty ciphertext would be
-            // key material this route is not supposed to carry.
-            if (this.protectedHeaderBytes.length !== 0 || this.ciphertext.length !== 0)
-                return null;
-
-            return key.privateKeyBytes();
-
+            if (algorithm.family === 'keywrap' && algorithm.keySize === key.k?.length) {
+                key.requireAlgorithm(algorithm);
+                key.requireOperation(CoseKeyOperation.UnwrapKey, CoseKeyOperation.Decrypt);
+                return aesKeyUnwrap(key.privateKeyBytes(), this.ciphertext);
+            }
         }
-
-        if (algorithm.family === 'keywrap')
-            return aesKeyUnwrap(key.privateKeyBytes(), this.ciphertext);
-
+        catch {
+            // A restricted key can still be appropriate for another recipient.
+            return null;
+        }
         return null;
 
     }
@@ -454,7 +468,7 @@ export class CoseRecipient {
             if (ephemeral.keyType !== key.keyType || ephemeral.curveId !== key.curveId)
                 return null;
 
-            secret   = agree(key, ephemeral);
+            secret   = agree(key, ephemeral, algorithm);
             salt     = this.bytesParameter(HeaderLabel.salt);
             parties  = {
                 partyU: this.partyInfo(HeaderLabel.partyUIdentity, HeaderLabel.partyUNonce, HeaderLabel.partyUOther),
@@ -554,8 +568,45 @@ export class CoseRecipient {
     // --------------------------------------------------------- serialization
 
     /** Read a COSE_recipient. */
-    public static parse(value: CborValue): CoseRecipient {
+    public static parse(value: CborValue, options?: CoseParseLimits): CoseRecipient {
+        const limits = resolveLimits(options);
+        return parseRecipients([readCose(value, limits)], limits)[0]!;
+    }
 
+
+    /** The CBOR form of this recipient. */
+    public toCbor(): CborValue {
+
+        const items = [cbor.bytes(this.protectedHeaderBytes),
+                       this.unprotectedHeader.toCbor(),
+                       cbor.bytes(this.ciphertext)];
+
+        if (this.recipients.length > 0)
+            items.push(cbor.array(this.recipients.map(each => each.toCbor())));
+
+        return cbor.array(items);
+
+    }
+
+
+    public toString(): string {
+        return `${this.algorithm?.name ?? 'unknown'} recipient, ${String(this.ciphertext.length)} bytes`;
+    }
+
+}
+
+
+/** Share a single recipient budget across all roots and their descendants. */
+export function parseRecipients(items: readonly CborValue[], limits: Required<CoseParseLimits>): CoseRecipient[] {
+    let count = 0;
+    function parseLevel(level: readonly CborValue[], depth: number): CoseRecipient[] {
+        checkLimit(depth, limits.maxRecipientDepth, 'recipient depth');
+        count += level.length;
+        checkLimit(count, limits.maxRecipients, 'recipient count');
+        return level.map(value => parseOne(value, depth));
+    }
+
+    function parseOne(value: CborValue, depth: number): CoseRecipient {
         if (value.type !== 'array')
             throw new CoseError(`A COSE_recipient must be a CBOR array, but was a CBOR ${value.type}!`);
 
@@ -580,7 +631,7 @@ export class CoseRecipient {
             if (nested.type !== 'array' || nested.items.length === 0)
                 throw new CoseError('The nested recipients of a COSE_recipient must be a non-empty CBOR array!');
 
-            recipients = nested.items.map(each => CoseRecipient.parse(each));
+            recipients = parseLevel(nested.items, depth + 1);
 
         }
 
@@ -591,26 +642,7 @@ export class CoseRecipient {
 
     }
 
-
-    /** The CBOR form of this recipient. */
-    public toCbor(): CborValue {
-
-        const items = [cbor.bytes(this.protectedHeaderBytes),
-                       this.unprotectedHeader.toCbor(),
-                       cbor.bytes(this.ciphertext)];
-
-        if (this.recipients.length > 0)
-            items.push(cbor.array(this.recipients.map(each => each.toCbor())));
-
-        return cbor.array(items);
-
-    }
-
-
-    public toString(): string {
-        return `${this.algorithm?.name ?? 'unknown'} recipient, ${String(this.ciphertext.length)} bytes`;
-    }
-
+    return parseLevel(items, 1);
 }
 
 
@@ -680,7 +712,14 @@ function headersFor(algorithm: CoseAlgorithm, keyIdentifier: Uint8Array | null):
  * the two can agree one at all: both on the same curve, and that curve one
  * this build agrees keys on.
  */
-function agree(privateKey: CoseKey, publicKey: CoseKey): Uint8Array {
+function agree(privateKey: CoseKey, publicKey: CoseKey, algorithm: CoseAlgorithm): Uint8Array {
+
+    privateKey.requireAlgorithm(algorithm);
+    publicKey.requireAlgorithm(algorithm);
+    privateKey.requireOperation(CoseKeyOperation.DeriveKey, CoseKeyOperation.DeriveBits);
+    if (publicKey.keyOperations !== null &&
+        (publicKey.keyOperations.type !== 'array' || publicKey.keyOperations.items.length !== 0))
+        throw new CoseError('ECDH requires empty or absent key_ops on the public key!');
 
     const curve = requireAgreementCurve(privateKey, 'The private key');
 

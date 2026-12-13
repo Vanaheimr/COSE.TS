@@ -23,7 +23,6 @@
 
 import fc                        from 'fast-check';
 
-import { CborError }             from '@vanaheimr/metrological-cbor';
 
 import { CoseAlgorithms, CoseEncrypt, CoseEncrypt0, CoseError,
          CoseKey, CoseMac, CoseMac0, CoseRecipient,
@@ -184,9 +183,8 @@ export function acceptanceRate(cases:  fc.Arbitrary<Uint8Array>,
 
 
 /**
- * Every input has exactly one of two outcomes: a value, or a typed refusal —
- * `CoseError` from this library, `CborError` from the codec beneath it. A
- * third outcome is a defect, and this re-throws it as itself.
+ * Every parser must return a value or throw CoseError, including for
+ * malformed CBOR. Surface any other exception as a test failure.
  */
 export function outcome(run: () => unknown): void {
 
@@ -195,7 +193,7 @@ export function outcome(run: () => unknown): void {
     }
     catch (error) {
 
-        if (error instanceof CoseError || error instanceof CborError)
+        if (error instanceof CoseError)
             return;
 
         throw error;

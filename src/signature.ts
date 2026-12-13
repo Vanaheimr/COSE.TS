@@ -20,6 +20,7 @@
  * with its own algorithm and its own key.
  */
 
+import { freezeRecord } from './snapshot.ts';
 import type { CoseAlgorithm }        from './algorithm.ts';
 import { cbor, encode }              from './cbor.ts';
 import type { CborValue }            from './cbor.ts';
@@ -50,6 +51,7 @@ export class CoseSignature {
         this.protectedHeader       = CoseHeaders.parseProtected(protectedHeaderBytes);
         this.unprotectedHeader     = unprotectedHeader ?? CoseHeaders.empty;
         this.signature             = signature;
+        freezeRecord(this);
 
     }
 
