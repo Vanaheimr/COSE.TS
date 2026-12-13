@@ -29,8 +29,11 @@ Until 1.0.0 the public API may change in minor releases.
 - **Styx wraps codec failures as this package does** since Styx 280cba1f:
   `Parse` throws a `COSEException` with the `CBORException` as its inner
   exception, for messages, protected headers, nested signatures and
-  recipients, and when encoding. Immutable objects remain specific to this
-  package.
+  recipients, and when encoding.
+- **Styx objects own their bytes as this package's do** since Styx 04c51e86:
+  messages, headers, keys and certificate hashes copy byte arrays, nested
+  CBOR byte strings included, on input and on read, and their lists are
+  read-only. With this, Styx matches this package on every point of 0.17.0.
 
 ## [0.17.0] — 2026-12-13
 
