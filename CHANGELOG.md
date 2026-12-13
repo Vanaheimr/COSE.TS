@@ -18,8 +18,12 @@ Until 1.0.0 the public API may change in minor releases.
 - **Styx also enforces key restrictions as this package does** since Styx
   53fa6ddf: key_ops and the key's own alg on every COSE key route, refusal of
   a COSE key map with a label given twice, and refusal of conflicting or
-  unsupported alg headers. Parse limits, the multi-signer API and immutable
-  objects remain specific to this package.
+  unsupported alg headers.
+- **Styx parses within the same resource limits** since Styx 6868346b:
+  `COSEParseLimits` with the defaults of `DEFAULT_COSE_LIMITS`, the same
+  counting of depth, items, signatures and recipients, on every message and
+  key parser. The multi-signer API and immutable objects remain specific to
+  this package.
 
 ## [0.17.0] — 2026-12-13
 
