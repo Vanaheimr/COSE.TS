@@ -8,6 +8,15 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
+### Development
+
+- **The development tooling moved within its ranges**, by an `npm update`:
+  eslint 10.16.0 → 10.17.0, tsx 4.23.15 → 4.23.16 and `@types/node` 26.6.11 →
+  26.6.12, with rollup 4.71.0 and minimatch 11.0.13 among the transitive
+  updates. Only the lock file changes; `npm audit` reports nothing. TypeScript
+  stays at 6, because typedoc 0.28.20 and typescript-eslint 8.75.0 still accept
+  nothing past 6.0.x.
+
 ## [0.16.1] — 2026-12-09
 
 A patch for the declarations of 0.16.0, which a project without the Node types
