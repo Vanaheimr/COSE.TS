@@ -15,6 +15,11 @@ Until 1.0.0 the public API may change in minor releases.
   critical extensions, every anchor of a subject and the revocation callback.
   The caveat of 0.17.0, that the two can disagree about such a chain, no
   longer holds.
+- **Styx also enforces key restrictions as this package does** since Styx
+  53fa6ddf: key_ops and the key's own alg on every COSE key route, refusal of
+  a COSE key map with a label given twice, and refusal of conflicting or
+  unsupported alg headers. Parse limits, the multi-signer API and immutable
+  objects remain specific to this package.
 
 ## [0.17.0] — 2026-12-13
 
