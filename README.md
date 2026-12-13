@@ -913,12 +913,12 @@ look like.
 ## Publishing
 
 ```
-npm version 0.16.1 --no-git-tag-version
+npm version 0.17.0 --no-git-tag-version
 git commit -a
-git tag -s v0.16.1 -m "v0.16.1"
-git push origin master v0.16.1
-git push git1 master v0.16.1
-git push git2 master v0.16.1
+git tag -s v0.17.0 -m "v0.17.0"
+git push origin master v0.17.0
+git push git1 master v0.17.0
+git push git2 master v0.17.0
 
 npm run verify
 npm pack --dry-run

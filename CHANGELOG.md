@@ -8,7 +8,22 @@ Until 1.0.0 the public API may change in minor releases.
 
 ## [Unreleased]
 
-Planned for **0.17.0**.
+## [0.17.0] — 2026-12-13
+
+A minor, for three reasons. The codec moves to `@vanaheimr/metrological-cbor`
+0.13.0, and because COSE re-exports `cbor` and `CborValue`, every codec minor
+is a COSE minor. It adds API: verification of several signers at once, parse
+limits, key operations and options for certificate purpose, policy and
+revocation. And it refuses what 0.16.1 accepted: keys used against their
+`key_ops` or `alg`, conflicting `alg` headers, COSE keys with a label given
+twice, certificate paths that break a path length, a name constraint, a
+restricted extended key usage or a critical extension it cannot process.
+Codec failures now arrive as `CoseError`, with the `CborError` as `cause`, and
+messages, keys and certificates are frozen. Code that changed their fields in
+place, or caught `CborError` from `parse`, needs a change. The RFC and cose-wg
+vectors are still reproduced byte for byte. Styx does not apply the new
+certificate path checks, so the two can disagree about a chain whose
+certificates carry such constraints.
 
 ### Added
 
@@ -66,6 +81,8 @@ Planned for **0.17.0**.
   browser engines through Playwright. Nightly dependency resolution ignores
   the lock file. Updated ESLint, tsx, Node types and transitive development
   dependencies within their existing ranges.
+- The README links the Python, TypeScript and C# implementations of
+  metrological CBOR and says what the conformance suite covers (3a37e52).
 
 ## [0.16.1] — 2026-12-09
 
