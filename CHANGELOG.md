@@ -26,7 +26,11 @@ Until 1.0.0 the public API may change in minor releases.
 - **Styx offers the same signer policies** since Styx 9479fcd8:
   `COSESign.VerifySignatures`, `VerifyAll` and `VerifyThreshold` over
   `COSEKey`s, with per-signature external data and `MaxVerificationPairs`.
-  Immutable objects remain specific to this package.
+- **Styx wraps codec failures as this package does** since Styx 280cba1f:
+  `Parse` throws a `COSEException` with the `CBORException` as its inner
+  exception, for messages, protected headers, nested signatures and
+  recipients, and when encoding. Immutable objects remain specific to this
+  package.
 
 ## [0.17.0] — 2026-12-13
 
