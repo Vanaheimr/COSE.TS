@@ -22,8 +22,11 @@ Until 1.0.0 the public API may change in minor releases.
 - **Styx parses within the same resource limits** since Styx 6868346b:
   `COSEParseLimits` with the defaults of `DEFAULT_COSE_LIMITS`, the same
   counting of depth, items, signatures and recipients, on every message and
-  key parser. The multi-signer API and immutable objects remain specific to
-  this package.
+  key parser.
+- **Styx offers the same signer policies** since Styx 9479fcd8:
+  `COSESign.VerifySignatures`, `VerifyAll` and `VerifyThreshold` over
+  `COSEKey`s, with per-signature external data and `MaxVerificationPairs`.
+  Immutable objects remain specific to this package.
 
 ## [0.17.0] — 2026-12-13
 
