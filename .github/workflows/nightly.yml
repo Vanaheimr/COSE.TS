@@ -103,30 +103,6 @@ jobs:
           COSE_FUZZ_RUNS: '200000'
         run: npm run test:fuzz -- --reporter=dot
 
-  interop:
-    name: Cross-sign against Styx
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: COSE.TS
-          persist-credentials: false
-      - uses: actions/checkout@v7
-        with:
-          repository: Vanaheimr/Styx
-          path: Styx
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '11.0.x'
-      - run: npm ci
-        working-directory: COSE.TS
-      - run: npm run test:interop
-        working-directory: COSE.TS
-
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest

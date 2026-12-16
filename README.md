@@ -3,20 +3,21 @@
 [![CI](https://github.com/Vanaheimr/COSE.TS/actions/workflows/ci.yml/badge.svg)](https://github.com/Vanaheimr/COSE.TS/actions/workflows/ci.yml)
 [![Nightly](https://github.com/Vanaheimr/COSE.TS/actions/workflows/nightly.yml/badge.svg)](https://github.com/Vanaheimr/COSE.TS/actions/workflows/nightly.yml)
 [![npm](https://img.shields.io/npm/v/@vanaheimr/cose.svg)](https://www.npmjs.com/package/@vanaheimr/cose)
-[![Cross-signing](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MCBORConformanceTests/ci.yml?branch=master&label=cross-signing%20vs.%20Styx)](https://github.com/Vanaheimr/MCBORConformanceTests/actions/workflows/ci.yml)
+[![Cross-signing](https://img.shields.io/github/actions/workflow/status/Vanaheimr/MCBORConformanceTests/ci.yml?branch=master&label=cross-signing)](https://github.com/Vanaheimr/MCBORConformanceTests/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **CBOR Object Signing and Encryption** ([RFC 9052](https://www.rfc-editor.org/rfc/rfc9052))
 in TypeScript, built on the CBOR codec of
 [MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS) — the
-counterpart of [Vanaheimr Styx](https://github.com/Vanaheimr/Styx)'s
-[`Illias/COSE`](https://github.com/Vanaheimr/Styx/blob/master/Styx/Illias/COSE/README.md),
-and the second implementation the
-[COSE cross-signing conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests)
-needs in order to have anything to compare.
+TypeScript counterpart of [COSE.NET](https://github.com/Vanaheimr/COSE.NET)
+and [COSE.RS](https://github.com/Vanaheimr/COSE.RS), continuously cross-verified
+by the [COSE cross-signing conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
 
-The same suite also tests measurement payloads and JSON conversion with
-[MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY). COSE and X.509 checks use Styx and COSE.TS.
+The same suite also tests measurement payloads and JSON conversion across
+[MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET),
+[MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS),
+[MetrologicalCBOR.PY](https://github.com/Vanaheimr/MetrologicalCBOR.PY), and
+[MetrologicalCBOR.RS](https://github.com/Vanaheimr/MetrologicalCBOR.RS).
 
 Signing is what turns the [metrological value extension](https://github.com/OpenChargingTechnology/Whitepapers/blob/master/MetrologicalCBOR/README.md)
 into something a third party can check: the encoding of a reading is a pure
@@ -829,17 +830,10 @@ very same bytes. Styx checks its own RSA this way against the RSA of .NET, so
 the conformance suite then compares two implementations that each already
 agree with a third.
 
-## Local cross-signing and benchmarks
+## Benchmarks
 
-`npm run test:interop` builds a small .NET 11 runner against a sibling
-[Styx checkout](https://github.com/Vanaheimr/Styx) at
-`../Styx/Styx/Styx.csproj`. Set the `StyxProject` environment variable to
-an absolute project path for a different layout. TypeScript and C# each
-create and verify a detached three-signer message with individual external
-data and a key-wrapped encrypted charging transaction. The test verifies
-the two meter readings, station signature and operator countersignature,
-rejects incorrect external data and checks byte equality in both directions.
-The nightly workflow runs this test against Styx's current default branch.
+Cross-implementation signing and verification against `COSE.NET` and `COSE.RS`
+live in [MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests).
 
 `npm run bench` reports median milliseconds per operation and throughput
 over five warmed-up batches. It covers ES256, ML-DSA-44, composite keys,

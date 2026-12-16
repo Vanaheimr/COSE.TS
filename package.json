@@ -1,7 +1,7 @@
 {
     "name": "@vanaheimr/cose",
     "version": "0.17.0",
-    "description": "CBOR Object Signing and Encryption (RFC 9052) in TypeScript, on top of the Metrological CBOR codec — the TypeScript counterpart of Vanaheimr Styx's Illias/COSE.",
+    "description": "CBOR Object Signing and Encryption (RFC 9052) in TypeScript, on top of the Metrological CBOR codec — the TypeScript counterpart of Vanaheimr COSE.NET and COSE.RS.",
     "keywords": [
         "cose",
         "cbor",
@@ -71,7 +71,6 @@
         "bench": "tsx scripts/benchmark.ts",
         "test:perf": "tsx scripts/performance.ts",
         "test:browser": "tsx scripts/browser-tests.ts",
-        "test:interop": "dotnet build scripts/cross-signing/Interop.csproj --artifacts-path scripts/cross-signing/artifacts && tsx scripts/cross-signing.ts",
         "test:fuzz": "vitest run tests/fuzz",
         "typecheck": "tsc --noEmit && tsc -p tsconfig.browser.json",
         "verify": "npm run typecheck && npm run lint && npm run build && npm run test && npm run docs:api",

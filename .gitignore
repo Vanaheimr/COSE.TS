@@ -1,5 +1,4 @@
 node_modules/
-/scripts/cross-signing/artifacts/
 dist/
 docs/api/
 coverage/
