@@ -31,10 +31,18 @@ describe('per-message resource limits', () => {
     ] as const)('counts wire heads and skips string contents in %s', (hex, wireItems, treeItems) => {
         const wire = cbor.hexToBytes(hex);
         const tree = cbor.decode(wire, { strict: false });
-        for (const [input, count] of [[wire, wireItems], [tree, treeItems]] as const) {
-            expect(CoseSign1.parse(input, { maxItems: count })).toBeInstanceOf(CoseSign1);
-            expect(() => CoseSign1.parse(input, { maxItems: count - 1 })).toThrow(/item count/u);
+        expect(CoseSign1.parse(wire, { maxItems: wireItems })).toBeInstanceOf(CoseSign1);
+        let failure: unknown;
+        try {
+            CoseSign1.parse(wire, { maxItems: wireItems - 1 });
         }
+        catch (error) {
+            failure = error;
+        }
+        expect(failure).toBeInstanceOf(CoseError);
+        expect(failure).toMatchObject({ cause: { code: 'ERR_CBOR_LIMIT_EXCEEDED' } });
+        expect(CoseSign1.parse(tree, { maxItems: treeItems })).toBeInstanceOf(CoseSign1);
+        expect(() => CoseSign1.parse(tree, { maxItems: treeItems - 1 })).toThrow(/item count/u);
     });
 
     for (const parser of [CoseSign, CoseSign1, CoseMac, CoseMac0, CoseEncrypt, CoseEncrypt0, CoseKey]) {

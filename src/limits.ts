@@ -48,45 +48,6 @@ export function checkLimit(actual: number, maximum: number, name: string): void 
         throw new CoseError(`COSE ${name} limit exceeded (maximum ${String(maximum)})!`);
 }
 
-/**
- * The 0.13.0 codec joins indefinite strings without charging their chunks
- * to maxItems. Count wire heads before it can build a large chunk list.
- * The codec still validates structure, truncation and reserved encodings.
- */
-function checkWireItems(bytes: Uint8Array, maximum: number): void {
-    if (bytes.length <= maximum)
-        return;
-
-    let items = 0;
-    let offset = 0;
-    while (offset < bytes.length) {
-        const head = bytes[offset++]!;
-        if (head === 0xff) // Break ends an indefinite item.
-            continue;
-        checkLimit(++items, maximum, 'item count');
-        const argument = head & 31;
-        if (argument === 31)
-            continue;
-        if (argument > 27)
-            return;
-
-        const width = argument < 24 ? 0 : 1 << (argument - 24);
-        if (offset + width > bytes.length)
-            return;
-        const major = head >> 5;
-        if (major === 2 || major === 3) {
-            let size = width === 0 ? argument : 0;
-            for (let i = 0; i < width; i++)
-                size = size * 256 + bytes[offset++]!;
-            if (size > bytes.length - offset)
-                return;
-            offset += size;
-        }
-        else
-            offset += width;
-    }
-}
-
 /** Guard decoded input too, before recursive copying or serialization. */
 export function readCose(input: Uint8Array | CborValue, limits: Required<CoseParseLimits>): CborValue {
     if (input instanceof Uint8Array) {
@@ -95,7 +56,7 @@ export function readCose(input: Uint8Array | CborValue, limits: Required<CosePar
         // whose own slice would keep the caller's backing buffer alive.
         const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
         const { maxDepth, maxItems, maxStringBytes } = limits;
-        checkWireItems(view, maxItems);
+        // The codec counts indefinite string chunks before joining them.
         const value = decode(view, { maxDepth, maxItems, maxStringBytes });
         rememberDecodedBody(value, view);
         return value;

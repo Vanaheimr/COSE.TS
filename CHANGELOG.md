@@ -27,13 +27,15 @@ refer to the original repository's history.
 
 ### Changed
 
+- Updated `@vanaheimr/metrological-cbor` to 0.14.0. Its decoder now counts
+  indefinite string chunks against `maxItems`, removing a separate wire scan.
 - **Breaking change.** The minimum Node.js runtime is now 24.11.0. CI tests
   the built package on that exact version and runs the full suite on Node.js
   24 and 26. Browser support is unchanged.
 
 ### Fixed
 
-- Count each indefinite string chunk towards `maxItems` before decoding.
+- Count each indefinite string chunk towards `maxItems` during decoding.
   Decoded values contain only the joined string.
 - Pre-decoded CBOR values now respect the same per-string limit as wire input.
 - Payload canonicalization and detection propagate unexpected exceptions.
