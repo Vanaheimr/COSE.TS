@@ -40,8 +40,8 @@ before changing the library. Use English for code, comments, documentation and G
 
 ## Develop and verify
 
-Use Node.js 24.11+ on the 24.x line or Node.js 26+ for development. The runtime
-floor in `package.json` applies to the built package. Run `npm ci` in a fresh checkout.
+Use Node.js 24.11.0 or later for development and the built package.
+Run `npm ci` in a fresh checkout.
 
 - Match the surrounding TypeScript style, relative `.ts` imports and short Apache-2.0
   source header. Keep `src/` portable across Node and browsers. Avoid `node:*`,

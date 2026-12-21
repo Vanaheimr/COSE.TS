@@ -8,9 +8,8 @@ missing feature.
 
 ## Getting started
 
-Use Node.js 24.11+ on the 24.x line or Node.js 26+ for development.
-The published package runs on Node.js 24.0.0 and later. The build tool
-`tsup` requires at least 24.11.0 on the 24.x line.
+Use Node.js 24.11.0 or later for development and for the published package.
+CI checks the exact minimum and the current Node.js 24 and 26 releases.
 
 ```bash
 npm ci

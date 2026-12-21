@@ -60,7 +60,7 @@ bug report from somebody's bundler.
 npm install @vanaheimr/cose
 ```
 
-The runtime requires Node.js 24.0.0 or later, or a modern browser.
+The runtime requires Node.js 24.11.0 or later, or a modern browser.
 The package is ESM, with one bundled `dist/index.js` and per-module type
 declarations. There is deliberately no `.cjs` twin: every runtime dependency
 ships as ESM only, so a CommonJS build would promise a compatibility its own
@@ -891,7 +891,7 @@ which since its first release arrives here the way it arrives everywhere —
 then type-checks both views of `src/`, assembles the same artifact a release
 would publish, and runs the vectors above on Node 24 and 26 on Linux, and
 on Node 24 on Windows and macOS. A separate job runs the built package in
-Chromium, Firefox and WebKit and checks its public entry on Node 24.0.0.
+Chromium, Firefox and WebKit and checks its public entry on Node 24.11.0.
 The normal suite compiles and executes the TypeScript examples in this README
 and checks the public declaration snapshot. CI also installs the packed
 tarball into a fresh TypeScript project and runs an existing consumer.

@@ -27,7 +27,7 @@ refer to the original repository's history.
 
 ### Changed
 
-- **Breaking change.** The minimum Node.js runtime is now 24.0.0. CI tests
+- **Breaking change.** The minimum Node.js runtime is now 24.11.0. CI tests
   the built package on that exact version and runs the full suite on Node.js
   24 and 26. Browser support is unchanged.
 
