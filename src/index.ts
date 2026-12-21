@@ -7,8 +7,8 @@
 /**
  * CBOR Object Signing and Encryption [RFC 9052] in TypeScript.
  *
- * The TypeScript counterpart of Vanaheimr Styx's `Illias/COSE`, built on the
- * same CBOR codec that carries Metrological CBOR — which is the point: the
+ * The TypeScript counterpart of [COSE.NET](https://github.com/Vanaheimr/COSE.NET),
+ * COSE.PY and COSE.RS, built on the Metrological CBOR codec. The
  * encoding of a metrological reading is a pure function of its value, unit,
  * prefix and uncertainty, so the same reading always produces the same bytes
  * and therefore the same signature. Two implementations that disagree about

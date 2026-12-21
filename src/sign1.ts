@@ -170,9 +170,8 @@ export class CoseSign1 {
     public readonly signature:             Uint8Array;
 
     /**
-     * Whether this message is wrapped within CBOR tag 18. The tag is not
-     * covered by the signature, but it is preserved so that a parsed message
-     * re-encodes to the very same bytes.
+     * Whether the message carries CBOR tag 18. Serialization preserves tag
+     * presence and uses its shortest encoding. The tag is outside the signature.
      */
     public readonly isTagged:              boolean;
 

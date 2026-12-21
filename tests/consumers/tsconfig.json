@@ -1,0 +1,9 @@
+{
+    "extends": "../../tsconfig.json",
+    "compilerOptions": {
+        // Lint the fixture before dist exists. The tarball test copies only
+        // the .mts file and compiles against the installed package.
+        "paths": { "@vanaheimr/cose": ["../../src/index.ts"] }
+    },
+    "include": ["*.mts"]
+}

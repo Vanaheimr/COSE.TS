@@ -22,89 +22,82 @@ publishing setting that could one day restore it without a stored secret —
 lives with the codec, which made the same trade first:
 [MetrologicalCBOR.TS/docs/releasing.md](https://github.com/Vanaheimr/MetrologicalCBOR.TS/blob/master/docs/releasing.md).
 
-## What the tag workflow does, and what it does not
+## Prepare the release
 
-[`.github/workflows/tag.yml`](../.github/workflows/tag.yml) runs on a `v*`
-tag. It has `contents: read` and no secrets at all, so it *cannot* publish. It
-refuses the tag if it does not match the version in `package.json`, runs
-`npm run verify` — both type-check views of `src/`, the build, and every test
-including the bundle in its Node-free context — and rehearses the tarball with
-`npm pack --dry-run`. It answers the question a maintainer has at exactly that
-moment — *is the thing I just tagged good?* — and then stops, because the next
-step is yours.
-
-## Cutting one
-
-Every line below runs on your machine. `0.2.0` stands for the version being
-cut.
-
-**Check what a release checks.**
+The commands below use Bash. Set `VERSION` to the chosen version without a
+leading `v`. Until 1.0, use a minor release for behavior or API changes.
+Start from a clean checkout of the reviewed release branch. Check that the
+intended source, new files, tests and API snapshot are already committed.
 
 ```bash
+git status --short
+npm ci
+npm version "${VERSION:?Set VERSION first}" --no-git-tag-version
+```
+
+Move the release notes from `[Unreleased]` into a dated section headed
+`## [X.Y.Z]` in [CHANGELOG.md](../CHANGELOG.md). Check the README as it will
+appear on npm. Use absolute links for files outside the tarball.
+
+## Verify the versioned tree
+
+```bash
+npm run check:release -- "v$VERSION"
 npm run verify
+npm run test:package
+git status --short
 ```
 
-**Set the version and cut the changelog.**
+The version check compares the intended tag with the manifest, both lockfile
+versions and the newest release in the changelog. Review the file list printed
+by npm pack. It should contain package.json, dist/, README.md, LICENSE, NOTICE
+and CHANGELOG.md. The package check installs the tarball into a temporary
+project, runs the ESM and CommonJS checks, then compiles and runs a consumer
+of the previous API. It needs npm registry access or cached dependencies.
+
+## Commit before signing
+
+`--no-git-tag-version` leaves the version edits uncommitted. Stage the reviewed
+files explicitly, including any new files required for this release. Check
+that no intended changes remain outside the commit.
 
 ```bash
-npm version 0.2.0 --no-git-tag-version
+git add -- package.json package-lock.json CHANGELOG.md
+git diff --cached --check
+git diff --cached
+git commit -m "Release v$VERSION"
+git status --short
 ```
 
-`--no-git-tag-version`, because the tag is made and signed below rather than
-by npm. The version in `package.json` and the newest heading in
-[../CHANGELOG.md](../CHANGELOG.md) must agree: the tag workflow compares the
-tag against the first, and a reader compares it against the second. Move what
-the release contains out of `[Unreleased]` and under the new heading while you
-are there — and check what it holds before choosing the number: under 0.x,
-behaviour changes make a minor, not a patch.
-
-**Read the README as a stranger holding only the tarball.** npm renders the
-README of the tarball it was handed and keeps it until the next version is
-cut; a fix committed after the publish reaches GitHub and never the registry
-page. Link relatively where the target ships — `dist/`, the licence, the
-notice, the changelog — and absolutely where it does not, which is everything
-under `src/` and `tests/`.
-
-**Rehearse the tarball.**
+Only continue with a clean tree. Sign the release commit's tag, verify it and
+push the branch and tag. Update the configured mirrors if applicable.
 
 ```bash
-npm pack --dry-run
+git tag -s "v$VERSION" -m "v$VERSION"
+git tag -v "v$VERSION"
+git push origin HEAD "v$VERSION"
 ```
 
-Read the file list: `dist/`, README.md, LICENSE, NOTICE and CHANGELOG.md,
-nothing else. 0.1.0 was 55 files and 171 kB packed — 0.8 MB unpacked, most of
-it source maps.
+## Publish manually
 
-**Tag it, push it, and let the tag workflow answer.**
-
-```bash
-git tag -s v0.2.0 -m "v0.2.0"
-```
+Wait for the read-only [tag workflow](../.github/workflows/tag.yml) to pass
+the version, verification and installed-package checks. The workflow has no
+publish credentials. Stay on the verified commit with a clean working tree
+and check the npm account before publishing.
 
 ```bash
-git push origin v0.2.0
-```
-
-A signed tag, because it is what the release is identified by — "npm carries
-the bytes of this commit" is only a checkable claim while the tag still points
-where it pointed when you published.
-
-**Then, and only once that run is green, publish by hand.**
-
-```bash
+git describe --exact-match --tags HEAD
+git status --short
 npm whoami
 ```
 
+Confirm that the tag shown equals `v$VERSION` and that the account is correct.
+
 ```bash
 npm publish
+npm view "@vanaheimr/cose@$VERSION" version dist.fileCount dist.unpackedSize
 ```
 
-npm asks for the second factor. `prepublishOnly` runs `verify` once more
-before anything leaves the machine, and `publishConfig.access` is already
-`public`, which a scoped package needs on its first publish.
-
-Afterwards, check that what arrived is what you meant to send:
-
-```bash
-npm view @vanaheimr/cose version dist.fileCount dist.unpackedSize
-```
+npm runs `prepublishOnly` to verify the package again and requests the
+second factor. Confirm that the published
+version and file counts match the rehearsal.

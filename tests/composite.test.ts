@@ -8,8 +8,8 @@
  * The composite of ML-DSA-44 and Ed25519 [RFC 10073], in COSE as
  * draft-ietf-jose-pq-composite-sigs has it (algorithm -58, requested).
  *
- * The golden vectors are the ones Styx checks itself against, so that the two
- * agree byte for byte: the vector of the RFC's authors for
+ * COSE.NET and COSE.TS check the same golden vectors byte for byte.
+ * These include the vector of the RFC's authors for
  * id-MLDSA44-Ed25519-SHA512 (its key, its PKCS#8, its self-signed
  * certificate, and a signature with and without a context), and the COSE
  * example of the draft, whose keys are two seeds of zeroes.

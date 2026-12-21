@@ -1,7 +1,7 @@
 {
     "name": "@vanaheimr/cose",
     "version": "0.17.0",
-    "description": "CBOR Object Signing and Encryption (RFC 9052) in TypeScript, on top of the Metrological CBOR codec — the TypeScript counterpart of Vanaheimr COSE.NET and COSE.RS.",
+    "description": "CBOR Object Signing and Encryption (RFC 9052) in TypeScript, on top of the Metrological CBOR codec — the TypeScript counterpart of Vanaheimr COSE.NET, COSE.PY and COSE.RS.",
     "keywords": [
         "cose",
         "cbor",
@@ -52,7 +52,7 @@
     ],
     "sideEffects": false,
     "engines": {
-        "node": ">=20.19.0"
+        "node": ">=24.0.0"
     },
     "publishConfig": {
         "access": "public"
@@ -64,9 +64,13 @@
         "build:finish": "tsx scripts/finish-build.ts",
         "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
         "docs:api": "typedoc",
+        "docs:algorithms": "tsx scripts/generate-algorithms.ts",
         "lint": "eslint .",
         "lint:fix": "eslint . --fix",
         "test": "vitest run",
+        "test:api": "npm run build && vitest run tests/public-api.test.ts",
+        "test:package": "node scripts/test-package.mjs",
+        "check:release": "node scripts/check-release.mjs",
         "test:coverage": "vitest run --coverage",
         "bench": "tsx scripts/benchmark.ts",
         "test:perf": "tsx scripts/performance.ts",

@@ -18,10 +18,9 @@
  *   - **The primitive** is pinned against RFC 4231, the canonical HMAC-SHA-2
  *     vectors, including the truncation `HMAC 256/64` asks for.
  *
- * What neither can reach — that the two implementations of this project build
- * the same COSE_Mac0 for the same inputs — is what the conformance suite is
- * for. A MAC is deterministic, so those bytes are directly comparable, with
- * none of the arrangements a signature needs.
+ * The conformance suite checks that the implementations build the same
+ * COSE_Mac0 for the same inputs. A MAC is deterministic, so those bytes
+ * are directly comparable.
  */
 
 import { describe, expect, it }              from 'vitest';

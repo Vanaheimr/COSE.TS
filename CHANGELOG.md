@@ -6,34 +6,67 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Until 1.0.0 the public API may change in minor releases.
 
+The C# implementation is now [COSE.NET](https://github.com/Vanaheimr/COSE.NET).
+Earlier entries use its current name for continuity. C# revision IDs before
+[the standalone repository was created](https://github.com/Vanaheimr/COSE.NET/commit/8ab765fe93d1e917d6bae92652c02a5c6cb25e5d)
+refer to the original repository's history.
+
 ## [Unreleased]
+
+### Added
+
+- Documented the six COSE message types, their dependencies and the
+  nested charging transaction in the [architecture overview](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/architecture.md).
+- Generated an algorithm and curve reference from the TypeScript registries.
+  Run `npm run docs:algorithms` to refresh it and the README summary.
+- `CoseParseLimits.maxStringBytes` sets the per-string byte limit on both
+  encoded and pre-decoded input. It defaults to 16 MiB and counts text in
+  UTF-8 bytes. Raise it explicitly for larger attached payloads. Callers
+  building a `Required<CoseParseLimits>` object should spread
+  `DEFAULT_COSE_LIMITS` before applying their overrides.
+
+### Changed
+
+- **Breaking change.** The minimum Node.js runtime is now 24.0.0. CI tests
+  the built package on that exact version and runs the full suite on Node.js
+  24 and 26. Browser support is unchanged.
+
+### Fixed
+
+- Pre-decoded CBOR values now respect the same per-string limit as wire input.
+- Payload canonicalization and detection propagate unexpected exceptions.
+  Non-CBOR payloads still pass through unchanged and report as noncanonical.
+- Clarified that serialization preserves protected bytes and tag presence.
+  Non-preferred CBOR heads in the envelope can be shortened.
 
 ### Development
 
-- **Styx checks certificate paths as this package does** since Styx
-  0376ca90: path length, name constraints, extended key usage, policies,
-  critical extensions, every anchor of a subject and the revocation callback.
-  The caveat of 0.17.0, that the two can disagree about such a chain, no
-  longer holds.
-- **Styx also enforces key restrictions as this package does** since Styx
-  53fa6ddf: key_ops and the key's own alg on every COSE key route, refusal of
-  a COSE key map with a label given twice, and refusal of conflicting or
-  unsupported alg headers.
-- **Styx parses within the same resource limits** since Styx 6868346b:
-  `COSEParseLimits` with the defaults of `DEFAULT_COSE_LIMITS`, the same
-  counting of depth, items, signatures and recipients, on every message and
-  key parser.
-- **Styx offers the same signer policies** since Styx 9479fcd8:
-  `COSESign.VerifySignatures`, `VerifyAll` and `VerifyThreshold` over
-  `COSEKey`s, with per-signature external data and `MaxVerificationPairs`.
-- **Styx wraps codec failures as this package does** since Styx 280cba1f:
-  `Parse` throws a `COSEException` with the `CBORException` as its inner
-  exception, for messages, protected headers, nested signatures and
-  recipients, and when encoding.
-- **Styx objects own their bytes as this package's do** since Styx 04c51e86:
-  messages, headers, keys and certificate hashes copy byte arrays, nested
-  CBOR byte strings included, on input and on read, and their lists are
-  read-only. With this, Styx matches this package on every point of 0.17.0.
+- Added six COSE_Sign1 test vectors shared with COSE.NET, COSE.PY and
+  COSE.RS to check string limits on encoded and pre-decoded input.
+- Split key decoding into common labels and curve, symmetric, RSA and AKP
+  modules. The public factories and parser signatures remain unchanged.
+- Test the README examples and reviewed TypeScript declarations in Vitest.
+  CI installs a real tarball and runs a consumer of the 0.17 API.
+- Consolidated the manual release procedure and added version consistency
+  checks for the tag, manifest, lockfile and changelog.
+- Added `AGENTS.md` with repository guidance for COSE interoperability,
+  focused tests and package verification.
+- Updated references and test vector provenance for the standalone COSE.NET
+  project. [MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests)
+  now handles cross-signing in place of the local interop runner.
+- COSE.NET includes the following changes from the original C# repository
+  for compatibility with COSE.TS 0.17.0.
+  - Certificate path checks including constraints, policies, critical extensions,
+    trust anchor selection and the revocation callback (`0376ca90`).
+  - Key operations, algorithm restrictions and rejection of duplicate key
+    labels and conflicting or unsupported algorithm headers (`53fa6ddf`).
+  - The six [parsing limits](https://github.com/Vanaheimr/COSE.NET/blob/master/COSE/COSEParseLimits.cs)
+    present in 0.17.0 (`6868346b`).
+  - `COSESign.VerifySignatures`, `VerifyAll`, `VerifyThreshold`, per-signature
+    external data and `MaxVerificationPairs` (`9479fcd8`).
+  - Codec errors wrapped in `COSEException` with the original `CBORException`
+    as the inner exception (`280cba1f`).
+  - Defensive copies of byte arrays and read-only lists (`04c51e86`).
 
 ## [0.17.0] — 2026-12-13
 
@@ -48,9 +81,9 @@ restricted extended key usage or a critical extension it cannot process.
 Codec failures now arrive as `CoseError`, with the `CborError` as `cause`, and
 messages, keys and certificates are frozen. Code that changed their fields in
 place, or caught `CborError` from `parse`, needs a change. The RFC and cose-wg
-vectors are still reproduced byte for byte. Styx does not apply the new
-certificate path checks, so the two can disagree about a chain whose
-certificates carry such constraints.
+vectors are still reproduced byte for byte. At release time the C# code
+now in COSE.NET lacked these path checks, so the implementations could
+disagree about chains carrying such constraints.
 
 ### Added
 
@@ -97,9 +130,9 @@ certificates carry such constraints.
 
 ### Development
 
-- `npm run test:interop` checks byte equality and verification in both
-  directions with Styx for detached three-party signing and the complete
-  encrypted charging record. The nightly workflow runs this comparison.
+- The 0.17.0 nightly workflow ran `npm run test:interop` against the
+  predecessor of COSE.NET for detached three-party signing and the
+  complete encrypted charging record.
 - Added regression tests for modified nested signatures, duplicate signers,
   key restrictions, certificate policy, byte ownership, codec errors and
   resource boundaries. `npm run bench` measures large messages, post-quantum
@@ -139,7 +172,7 @@ A minor, for two reasons. It adds an algorithm and with it new API: the
 composite of ML-DSA-44 and Ed25519 of RFC 10073, as COSE algorithm −58, which
 draft-ietf-jose-pq-composite-sigs requests and IANA has not registered yet.
 And it refuses what it accepted before: Ed25519 is verified as RFC 8032 says
-and no longer by the laxer rules of ZIP-215, as Styx verifies it. Every message
+and no longer by the laxer rules of ZIP-215, as COSE.NET verifies it. Every message
 0.15.1 wrote, this release writes byte for byte the same, and every signature
 an RFC 8032 signer makes still verifies. The dependencies are unchanged.
 
@@ -149,7 +182,7 @@ an RFC 8032 signer makes still verifies. The dependencies are unchanged.
   id-MLDSA44-Ed25519-SHA512, as COSE algorithm `ML-DSA-44-Ed25519`
   (`CoseAlgorithms.MLDSA44_Ed25519`) at −58, the identifier
   draft-ietf-jose-pq-composite-sigs requests. IANA has not registered it yet,
-  and the entry is provisional until it does, as it is in Styx (a6be9f36).
+  and the entry is provisional until it does, as it is in COSE.NET (a6be9f36).
   Both halves sign `Prefix ‖ Label ‖ len(ctx) ‖ ctx ‖ SHA-512(M)`, ML-DSA with
   the label as its context and the zero randomness of FIPS 204, Ed25519 as it
   is; a signature is valid only if both halves are, and the Ed25519 half is
@@ -168,7 +201,7 @@ an RFC 8032 signer makes still verifies. The dependencies are unchanged.
   `compositeMessageRepresentative`, `compositePublicKeyFor`, `compositeSign`,
   `compositeVerify` (each with an optional context, for the RFC's vectors),
   `COMPOSITE_PREFIX` and the type `CompositeParameters`.
-- `tests/composite.test.ts`, against the vectors Styx checks itself with
+- `tests/composite.test.ts`, against the vectors COSE.NET checks itself with
   (`tests/composite-vectors.json`): the vector of the RFC's authors — its key,
   its PKCS#8, its self-signed certificate, its signature with and without a
   context — and Figure 7 of the draft, a COSE_Sign1 under the key two seeds of
@@ -182,7 +215,7 @@ an RFC 8032 signer makes still verifies. The dependencies are unchanged.
   R whose encoding is not canonical (y not below p) and a public key of small
   order. `@noble/curves` checks Ed25519 by ZIP-215 unless told otherwise, and
   under ZIP-215 the neutral element written as y = p + 1, as the key and as R
-  with S zero, verifies for every message; Styx refuses it, as RFC 8032 does,
+  with S zero, verifies for every message; COSE.NET refuses it, as RFC 8032 does,
   and the two now agree. No signature an RFC 8032 signer makes is affected.
   Ed448 was strict already.
 
@@ -241,7 +274,7 @@ puts on its key. And it refuses what 0.14.0 accepted under a key written as
 end-entity key, and a certificate signed in the other scheme, or with another
 hash than the key names, by such an authority or trust anchor. An
 `rsaEncryption` key is not affected. The codec stays at `^0.12.0`, and every
-message 0.14.0 wrote, this release writes byte for byte the same. Styx refuses
+message 0.14.0 wrote, this release writes byte for byte the same. COSE.NET refuses
 the same since 70e1eac1 and 7642de3d.
 
 ### Added
@@ -261,7 +294,7 @@ the same since 70e1eac1 and 7642de3d.
   attest. The body signature is not part of what it signs, so it can be
   replaced and the countersignature still verifies, and a test states exactly
   that. The tests are held to the working group's own examples,
-  `countersign/signed1-01` and `signed1-02` of cose-wg/Examples, the ones Styx
+  `countersign/signed1-01` and `signed1-02` of cose-wg/Examples, the ones COSE.NET
   is held to since fb3314be.
 - **`X509Certificate.restrictedToRsassaPss`**: whether the certified key is
   written as `id-RSASSA-PSS` [RFC 4055, Section 3.1], with or without
@@ -280,7 +313,7 @@ the same since 70e1eac1 and 7642de3d.
   no COSE algorithm names "RSASSA-PSS with whichever hash". The certificate
   keeps the restriction now, which needs no such name. RFC 4055 states the
   restriction as a wish rather than as a MUST; it is honoured all the same, as
-  Styx honours it since 70e1eac1. A message signed with RSASSA-PKCS1-v1_5
+  COSE.NET honours it since 70e1eac1. A message signed with RSASSA-PKCS1-v1_5
   under such a key, which 0.14.0 verified when the parameters were absent, is
   refused. An `rsaEncryption` key stays open to either scheme.
 - **An authority's `id-RSASSA-PSS` key signs nothing but RSASSA-PSS either.**
@@ -297,17 +330,17 @@ the same since 70e1eac1 and 7642de3d.
   held to it too, because the last certificate of a chain is checked against
   it by the same method. Under such an authority, a certificate signed with
   RSASSA-PKCS1-v1_5, or with another hash than the one the authority's key
-  names, which 0.14.0 accepted, is refused. Styx refuses the same since
+  names, which 0.14.0 accepted, is refused. COSE.NET refuses the same since
   7642de3d.
 
 ### Development
 
-- **Styx signs with a key of more than two primes too.** The 0.14.0 entry and
-  the README said Styx refuses the form by design; that stopped being true with
-  Styx 244aa8c3, pushed an hour before 0.14.0 was published. Both now sign the
+- **COSE.NET also signs with multi-prime RSA keys.** The C# implementation
+  gained support in `244aa8c3`, an hour before 0.14.0 was published, correcting
+  the assumption in that release's notes. Both implementations sign the
   conformance suite's three-prime key to the same 256 bytes, each verifies the
   other's message, and the suite's row for it is normative since e2e186b. The
-  README says so now; the 0.14.0 entry stays as it was released.
+  README records this correction.
 
 ## [0.14.0] — 2026-11-04
 
@@ -348,7 +381,7 @@ accepted is refused now, the codec stays at `^0.12.0`, and every message
   that carries the field and names no prime is refused, because a two-prime
   key must not carry it at all, and so is a prime missing one of its three
   fields. The form is optional — the section "provides support" for it and
-  requires it of nobody — and Styx refuses it by design.
+  requires it of nobody. For COSE.NET support see the correction in 0.15.0.
 
 ### Changed
 
@@ -395,17 +428,17 @@ accepted is refused now, the codec stays at `^0.12.0`, and every message
 
 A minor, for either of two reasons. It adds RSA — RSASSA-PSS and
 RSASSA-PKCS1-v1_5, as COSE signatures and as the signatures of certificate
-chains — which were the algorithms Styx had and this package did not. And it
+chains — which were the algorithms COSE.NET had and this package did not. And it
 refuses a message it used to decrypt: one that carries both an IV and a
 Partial IV, which RFC 9052 forbids. The codec stays at `^0.12.0`, and every
-message 0.12.0 wrote, this release writes byte for byte the same. Styx
+message 0.12.0 wrote, this release writes byte for byte the same. COSE.NET
 refuses the same message since the same day, and the cross-implementation
 suite requires the refusal of both.
 
 ### Added
 
 - **RSA signatures: PS256, PS384, PS512 [RFC 8230] and RS256, RS384, RS512
-  [RFC 8812].** The six algorithms Styx has had and this package did not,
+  [RFC 8812].** The six algorithms COSE.NET has had and this package did not,
   which is what the cross-implementation suite measured as the last asymmetry
   between the two. With them come key type **RSA** (3) and the eight
   parameters of RFC 8230 Section 4 — `CoseKey.fromRsaPrivateKey`,
@@ -427,7 +460,7 @@ suite requires the refusal of both.
   options. It defaults to zeroes, which keeps this package free of randomness
   as every other algorithm here already is, and costs nothing: the salt is
   recovered from the signature and never compared [RFC 8017, Section 9.1.2],
-  so no verifier can tell. Styx signs the same way when asked for
+  so no verifier can tell. COSE.NET signs the same way when asked for
   deterministic output, which is what lets the two be compared byte for byte.
 - **RSA in X.509**, so that a certificate chain may be signed with it: the
   `rsaEncryption` key type with the `RSAPublicKey` structure inside its bit
@@ -460,7 +493,7 @@ suite requires the refusal of both.
   critical is still told about that demand first. Encrypting is untouched:
   `encrypt` writes the IV and cannot be asked for a Partial IV at all, so only
   a caller composing both header buckets itself was ever able to produce such a
-  message. Styx made the same change at the same time, and the
+  message. COSE.NET made the same change at the same time, and the
   cross-implementation suite now requires the refusal of both rather than
   recording what each one did.
 
@@ -495,7 +528,7 @@ can be named by its certificate — and ChaCha20/Poly1305 as the second content
 encryption algorithm. It also reads one thing more strictly than before: a
 certificate thumbprint that names a signature or MAC algorithm instead of a
 hash is refused now. The codec stays at `^0.12.0`, and every message 0.11.0
-wrote, this release writes byte for byte the same. Vanaheimr Styx gained all
+wrote, this release writes byte for byte the same. COSE.NET gained all
 of it at the same time, and the cross-implementation conformance suite holds
 the two to the same bytes, including messages both must refuse.
 
@@ -517,7 +550,7 @@ the two to the same bytes, including messages both must refuse.
   message whose content key was agreed directly refuses a second recipient.
   Pinned against all 31 ephemeral-static ECDH examples of the COSE working
   group, at every intermediate they publish, and against RFC 7748's X25519
-  vectors. Vanaheimr Styx's `Illias/COSE` gained the same, and beyond the
+  vectors. COSE.NET gained the same, and beyond the
   examples the two were given identical inputs on X25519, X448, brainpool
   P-256 and P-320, P-384 and secp256k1, with and without salt and party
   information: they wrote identical bytes in all 24 cases, each opening the
@@ -530,7 +563,7 @@ the two to the same bytes, including messages both must refuse.
   it beside AES-GCM, and a controller without AES instructions — the kind a
   charging station is built around — is where it pays. Pinned against RFC
   8439's AEAD example and both ChaCha20/Poly1305 examples of the COSE working
-  group, `Enc_structure` included; Styx gained the same at the same time.
+  group, `Enc_structure` included; COSE.NET gained the same at the same time.
   AES-CCM remains out, for the reasons the README gives. `chachaPolyEncrypt`
   and `chachaPolyDecrypt` are exported beside the AES-GCM pair.
 - **An ECDH-ES recipient can be named by its certificate.** The option
@@ -540,7 +573,7 @@ the two to the same bytes, including messages both must refuse.
   `CoseEncrypt.decrypt` and `CoseMac.verify` take a `recipientCertificate`:
   given one, they pass over recipient structures naming another certificate
   instead of trying the key on them (`CoseRecipient.isFor`). For a party that
-  rotates its keys and holds several at once — EVQI Transport §6.8. Styx
+  rotates its keys and holds several at once — EVQI Transport §6.8. COSE.NET
   gained the same at the same time.
 - **The ECDH primitives are exported**: `ecdhSharedSecret`, `kdfContext`,
   `hkdfDerive`, `isEcdhCurve` and `montgomeryPublicKeyFor`, for whoever needs
@@ -555,7 +588,7 @@ the two to the same bytes, including messages both must refuse.
   SHA-256 thumbprint. It is refused now, when building one, when reading one
   and when matching one, because a thumbprint claiming a signature algorithm
   claims a computation nobody performed. Only the hash algorithms of
-  RFC 9054 (`SHA-256`, `SHA-384`, `SHA-512`) qualify. Styx made the same
+  RFC 9054 (`SHA-256`, `SHA-384`, `SHA-512`) qualify. COSE.NET made the same
   change at the same time: the lenient reading was a deliberate one both
   implementations shared, and they now share the strict one, so the two
   still reach the same verdict about the same message.
@@ -750,6 +783,6 @@ for why that is not a workflow's to do.
 - RFC 9052 C.1.1, C.1.2 and C.2.1, RFC 9338 A.2.1, RFC 6979 A.2.5 and
   RFC 4231 — published vectors, byte for byte.
 - The worked signed record of the Metrological CBOR specification, produced
-  by the C# reference implementation and never seen being made.
+  by the C# code now in COSE.NET and never seen being made.
 - Certificates minted by Bouncy Castle rather than by this package's own
   writer, so the DER reader cannot agree with itself about a misreading.

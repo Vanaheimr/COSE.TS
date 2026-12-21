@@ -5,7 +5,7 @@ export default defineConfig({
     // ESM only, deliberately: every runtime dependency — the @noble family —
     // ships as ESM without a `require` entry, so a `.cjs` build of this
     // package would promise a compatibility its own imports cannot honour.
-    // Node that can `require(esm)` (20.19+) loads the ESM build fine.
+    // All supported Node.js versions can load the ESM build with require().
     format:     ['esm'],
     target:     'es2023',
     platform:   'neutral',

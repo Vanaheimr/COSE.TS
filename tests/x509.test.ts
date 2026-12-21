@@ -550,7 +550,7 @@ describe('The thumbprint names a certificate, it does not vouch for one', () => 
 
     });
 
-    it('refuses a signature algorithm in place of a hash, as Styx does', () => {
+    it('refuses a signature algorithm in place of a hash, as COSE.NET does', () => {
 
         // -7 names ECDSA, not a hash. Both implementations used to read it as
         // the digest that algorithm uses — a lenient reading they shared, and

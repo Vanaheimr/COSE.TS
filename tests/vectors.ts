@@ -7,8 +7,8 @@
 /**
  * The published vectors, and the keys they were made with.
  *
- * These are byte for byte the constants the C# reference implementation tests
- * against — same RFCs, same appendices, same transcription. Two independent
+ * COSE.NET tests against these same constants from the same RFC appendices,
+ * transcribed byte for byte. Two independent
  * implementations agreeing with a published example is a much stronger claim
  * than either of them agreeing with itself, and it is what makes the
  * cross-signing suite mean something.

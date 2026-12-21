@@ -23,11 +23,11 @@
  * then one way to write the record down, and everybody who parses and
  * re-encodes it arrives at the very bytes the signature covers.
  *
- * The Styx counterpart is `Illias/COSE/COSEPayload.cs`, and the conformance
- * suite signs the same non-canonical payload with both.
+ * The [COSE.NET counterpart](https://github.com/Vanaheimr/COSE.NET/blob/master/COSE/COSEPayload.cs)
+ * signs the same non-canonical payload in the conformance suite.
  */
 
-import { bytesEqual, cbor, DETERMINISTIC }  from './cbor.ts';
+import { bytesEqual, cbor, CborError, DETERMINISTIC }  from './cbor.ts';
 
 
 /**
@@ -47,7 +47,9 @@ export function canonicalizePayload(payload: Uint8Array): Uint8Array {
         // strictly would refuse the only input it can help with.
         return cbor.encode(cbor.decode(payload, { strict: false }), DETERMINISTIC);
     }
-    catch {
+    catch (error) {
+        if (!(error instanceof CborError))
+            throw error;
         return new Uint8Array(payload);
     }
 
@@ -73,7 +75,9 @@ export function isCanonicalPayload(payload: Uint8Array): boolean {
         return bytesEqual(cbor.encode(cbor.decode(payload, { strict: false }), DETERMINISTIC),
                           payload);
     }
-    catch {
+    catch (error) {
+        if (!(error instanceof CborError))
+            throw error;
         return false;
     }
 

@@ -9,8 +9,8 @@
 **CBOR Object Signing and Encryption** ([RFC 9052](https://www.rfc-editor.org/rfc/rfc9052))
 in TypeScript, built on the CBOR codec of
 [MetrologicalCBOR.TS](https://github.com/Vanaheimr/MetrologicalCBOR.TS) — the
-TypeScript counterpart of [COSE.NET](https://github.com/Vanaheimr/COSE.NET)
-and [COSE.RS](https://github.com/Vanaheimr/COSE.RS), continuously cross-verified
+TypeScript counterpart of [COSE.NET](https://github.com/Vanaheimr/COSE.NET),
+[COSE.PY](https://github.com/Vanaheimr/COSE.PY) and [COSE.RS](https://github.com/Vanaheimr/COSE.RS), continuously cross-verified
 by the [COSE cross-signing conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
 
 The same suite also tests measurement payloads and JSON conversion across
@@ -30,10 +30,10 @@ other, which is a conformance failure worth catching before a meter ships.
 
 `@vanaheimr/metrological-cbor` has zero runtime dependencies and a documented
 rule that it will never do cryptography: a data format that also carried a
-crypto stack would be unusable as the leaf of somebody else's schema. That rule
-stays intact by keeping the two apart — exactly as Styx keeps `Illias/COSE`
-beside `Illias/CBOR` rather than inside it. Whoever wants the format gets no
-crypto; whoever wants signatures adds this and gets the `@noble` family with it.
+crypto stack would be unusable as the leaf of somebody else's schema. COSE.TS
+adds the cryptography through the `@noble` libraries. The .NET projects use
+the same separation. [COSE.NET](https://github.com/Vanaheimr/COSE.NET) builds on
+[MetrologicalCBOR.NET](https://github.com/Vanaheimr/MetrologicalCBOR.NET).
 
 ## Where it runs
 
@@ -60,23 +60,25 @@ bug report from somebody's bundler.
 npm install @vanaheimr/cose
 ```
 
-The runtime requires Node.js 20.19.0 or later, or a modern browser.
+The runtime requires Node.js 24.0.0 or later, or a modern browser.
 The package is ESM, with one bundled `dist/index.js` and per-module type
 declarations. There is deliberately no `.cjs` twin: every runtime dependency
 ships as ESM only, so a CommonJS build would promise a compatibility its own
-imports cannot honour. `require()` works where Node supports `require(esm)`,
-which is 20.19 and later.
+imports cannot honour. Supported Node.js versions can load the same ESM
+bundle with `require()`.
 
 [`src/cbor.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/cbor.ts) is the only module that knows where the codec
 comes from, and it names
 [`@vanaheimr/metrological-cbor`](https://www.npmjs.com/package/@vanaheimr/metrological-cbor)
 — an ordinary dependency, pinned by the lock file like everything else. The
-place that still builds both implementations from source is the cross-signing
-conformance suite, whose job is exactly that: what it signs has to be what the
-codec produces *today*, and it has its own repository and checkout layout
-for it.
+cross-signing conformance suite builds the COSE implementations and their
+codecs from source in its own checkout.
 
 ## What is implemented
+
+The [architecture overview](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/architecture.md)
+maps the six COSE message types to their wire formats and source modules.
+It follows a signed meter reading through countersigning and encryption.
 
 - **`CoseSign1`** — a payload signed by a single signer (CBOR tag 18): sign,
   verify, detached payloads, external additional authenticated data, and the
@@ -114,19 +116,27 @@ for it.
   header parameters `x5chain` and `x5t`) — parsed, walked to a trust anchor,
   and bound to the key that signed. See below.
 
-| Algorithm | Id | Curve | Digest |
-|-----------|---:|-------|--------|
-| `ES256` / `ES384` / `ES512` | −7 / −35 / −36 | any (deprecated by RFC 9864) | SHA-256 / 384 / 512 |
-| `ESP256` / `ESP384` / `ESP512` | −9 / −51 / −52 | P-256 / P-384 / P-521 | SHA-256 / 384 / 512 |
-| `ESB256` / `ESB320` / `ESB384` / `ESB512` | −265 / −266 / −267 / −268 | brainpoolP256r1 / P320r1 / P384r1 / P512r1 | SHA-256 / 384 / 384 / 512 |
-| `ES256K` | −47 | secp256k1 | SHA-256 |
-| `Ed25519` / `Ed448` | −19 / −53 | Ed25519 / Ed448 | *(none — pure)* |
-| `ML-DSA-44` / `-65` / `-87` | −48 / −49 / −50 | *(none — an algorithm key pair)* | *(none — pure)* |
-| `ML-DSA-44-Ed25519` | −58 *(requested, not yet registered)* | *(none — an algorithm key pair)* | SHA-512, inside the composite |
-| `PS256` / `PS384` / `PS512` | −37 / −38 / −39 | *(none — an RSA key)* | SHA-256 / 384 / 512 |
-| `RS256` / `RS384` / `RS512` | −257 / −258 / −259 | *(none — an RSA key)* | SHA-256 / 384 / 512 |
+### Supported algorithms
 
-**Two of those families are pure**: EdDSA ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032))
+The [algorithm reference](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md)
+lists COSE IDs, TypeScript names, key requirements and output sizes. The
+[curve table](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#curves)
+shows which curves support signatures and ECDH-ES.
+
+<!-- algorithms:start -->
+
+| Operation | Count | COSE names |
+| --- | --- | --- |
+| [Signatures](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#signatures) | 24 | `ES256`, `ES384`, `ES512`, `ES256K`, `ESP256`, `ESP384`, `ESP512`, `ESB256`, `ESB320`, `ESB384`, `ESB512`, `EdDSA`, `Ed25519`, `Ed448`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `ML-DSA-44-Ed25519`, `PS256`, `PS384`, `PS512`, `RS256`, `RS384`, `RS512` |
+| [Message authentication](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#message-authentication) | 4 | `HMAC 256/64`, `HMAC 256/256`, `HMAC 384/384`, `HMAC 512/512` |
+| [Content encryption](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#content-encryption) | 4 | `A128GCM`, `A192GCM`, `A256GCM`, `ChaCha20/Poly1305` |
+| [Recipients](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#recipients) | 9 | `A128KW`, `A192KW`, `A256KW`, `direct`, `ECDH-ES + HKDF-256`, `ECDH-ES + HKDF-512`, `ECDH-ES + A128KW`, `ECDH-ES + A192KW`, `ECDH-ES + A256KW` |
+| [Digests](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#digests) | 3 | `SHA-256`, `SHA-384`, `SHA-512` |
+| [Recognized only](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/algorithms.md#recognized-only) | 1 | `SHA-1` |
+
+<!-- algorithms:end -->
+
+**Two signature families are pure.** EdDSA ([RFC 8032](https://www.rfc-editor.org/rfc/rfc8032))
 and ML-DSA ([FIPS 204](https://doi.org/10.6028/NIST.FIPS.204), registered for
 COSE by [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)) sign the
 `Sig_structure` itself rather than a digest of it. Handing a pure signer a hash
@@ -136,7 +146,7 @@ afterthought. EdDSA is verified as RFC 8032 says: the encodings of the public
 key and of R have to be canonical, and a public key of small order is refused.
 The Ed25519 of `@noble/curves` would otherwise check by the laxer rules of
 ZIP-215, under which the neutral element written as y = p + 1 verifies with S
-zero for every message — and Styx, like RFC 8032, refuses it.
+zero for every message — and COSE.NET, like RFC 8032, refuses it.
 
 **One algorithm is two**: `ML-DSA-44-Ed25519` is the composite of
 [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073), id-MLDSA44-Ed25519-SHA512,
@@ -148,7 +158,7 @@ SHA-512(M)` with COSE's empty context, ML-DSA with the label as its FIPS 204
 context; the public key is the ML-DSA key and then the Ed25519 one (1344
 bytes), `priv` the ML-DSA seed and then the Ed25519 private key (64 bytes), a
 signature 2484 bytes. The draft requests −58 and IANA has not assigned it yet, so
-the identifier is provisional, as it is in Styx. It is checked against the
+the identifier is provisional, as it is in COSE.NET. It is checked against the
 vector of the RFC's authors and the COSE example of the draft, and a
 certificate with a composite key or signature is read and verified like any
 other.
@@ -188,7 +198,7 @@ r_i, d_i and t_i. They are read and signed with, through the multi-prime steps
 of RFC 8017 Section 5.1.2; they never reach the thumbprint, which takes kty, n
 and e and nothing else; and the public half drops them with the rest, because
 each of them is a factor of the modulus. The form is optional in RFC 8230.
-Styx signs with it too, and the conformance suite requires that both do, to the
+COSE.NET signs with it too, and the conformance suite requires that both do, to the
 same bytes — a requirement of the suite and not of the RFC.
 
 EdDSA is deterministic by construction; ML-DSA is not, and RFC 9964 does not
@@ -219,6 +229,7 @@ single wrong digit survives none of the three.
 COSE `key_ops` array (label 4) on import. The numeric values follow
 [RFC 9052 Table 5](https://www.rfc-editor.org/rfc/rfc9052#table-5).
 
+<!-- example: key-usage -->
 ```typescript
 import { CoseAlgorithms, CoseCurves, CoseKey, CoseKeyOperation } from '@vanaheimr/cose';
 
@@ -351,6 +362,7 @@ then either **ECDH-ES + HKDF-256** uses it as the content key — so the message
 may have only this one recipient — or **ECDH-ES + A128KW** (192, 256) wraps
 the content key with it, so any number of recipients can each receive it.
 
+<!-- example: ecdh -->
 ```typescript
 import { CoseAlgorithms, CoseEncrypt, CoseRecipient } from '@vanaheimr/cose';
 
@@ -446,8 +458,7 @@ variants of nonce and tag width (64-bit tags included, a constrained-radio
 economy), serving a world this library does not live in — and since the crypto
 moved to `@noble/ciphers`, a primitive without a supplier: noble deliberately
 ships no CCM, and `node:crypto`, which did, is exactly what the browser support
-removed. Styx does not carry it either, so the cross-signing suite would have
-nothing to compare it against.
+removed. COSE.NET also omits AES-CCM.
 
 #### The symmetric key
 
@@ -586,6 +597,7 @@ library has no business performing.
 
 ## Signing and verifying
 
+<!-- example: sign1 -->
 ```typescript
 import { CoseAlgorithms, CoseCurves, CoseKey, CoseSign1 } from '@vanaheimr/cose';
 
@@ -640,6 +652,7 @@ out exactly the byte string that has to be signed.
 
 Supply the expected public keys from your application's trust configuration.
 
+<!-- example: quorum -->
 ```typescript
 import { CoseSign } from '@vanaheimr/cose';
 
@@ -671,11 +684,13 @@ row identifies a signature in wire order and contains one result per input
 key in caller order. Failure reasons are the same as for `verify()`. A
 duplicate key produces another column. Use `verifyThreshold()` for counting.
 
+<!-- example: diagnostics -->
 ```typescript
 import { CoseSign } from '@vanaheimr/cose';
 
 const message = CoseSign.parse(bytes, { maxSignatures: 8 });
-for (const { signatureIndex, results } of message.verifySignatures(keys)) {
+const rows = message.verifySignatures(keys);
+for (const { signatureIndex, results } of rows) {
     for (const result of results) {
         if (!result.verified)
             console.log(signatureIndex, result.keyIndex, result.reason);
@@ -693,15 +708,23 @@ tighten per call.
 | Option | Default | Scope |
 | --- | ---: | --- |
 | `maxMessageBytes` | 32 MiB | Whole input before decoding, or the encoded size of a supplied CBOR value |
+| `maxStringBytes` | 16 MiB | Each byte string and each UTF-8 text string in the outer CBOR item, including map keys |
 | `maxDepth` | 64 | Outer CBOR nesting depth, with the root at zero. The hard ceiling is 64 |
 | `maxItems` | 65,536 | Data items in the outer CBOR tree, including map keys |
 | `maxSignatures` | 64 | Signatures in Sign, or the Sign1 signature plus countersignatures under labels 7 and 11 |
 | `maxRecipients` | 128 | Total across all branches in Encrypt, Mac or a standalone recipient |
 | `maxRecipientDepth` | 8 | Recipient levels, counting the roots as level one |
 
-An exceeded parsing limit throws `CoseError`. The codec also limits individual
-byte and text strings to 16 MiB. Protected header byte strings are decoded
-separately with the default depth and item limits. Payloads are opaque.
+An exceeded parsing limit throws `CoseError`. Both encoded bytes and decoded
+CBOR values use the same string limit. All chunks of one indefinite-length
+string count together. Separate strings have independent budgets and a zero
+limit permits only empty strings. The corresponding option is `MaxStringBytes`
+in COSE.NET and `max_string_bytes` in COSE.PY and COSE.RS.
+Signing does not impose parsing limits.
+For a 20 MiB attached payload, pass `{ maxStringBytes: 20 * 1024 * 1024 }`
+to the parser or use a detached payload. Allow room for the envelope in
+`maxMessageBytes`. Protected header contents are decoded separately with the
+default codec limits. Payloads are opaque.
 Apply limits again when opening an embedded message and bound detached data
 and the number of application-level layers at the transport boundary.
 
@@ -716,12 +739,12 @@ keys before any signature checks. Above the default of 4,096 pairs,
 1. **The signature never covers the message.** It covers the `Sig_structure`
    `["Signature1", protected, external_aad, payload]` (RFC 9052 §4.4). The CBOR
    tag is therefore *not* signed: the same message with and without tag 18
-   carries the very same signature bytes.
+   carries the very same signature bytes. Serialization preserves tag presence
+   and header map order. Outer CBOR heads can be shortened, for example tag 18
+   from `d8 12` to `d2`. Keep the received bytes if you need an exact archive.
 2. **The protected bucket is kept verbatim.** A re-serialization differing in a
    single byte — a non-preferred integer head, a different map order —
-   invalidates every signature made over the original bytes. Nothing here
-   re-encodes it, and the CBOR codec is driven in `preserve` mode throughout
-   for the same reason.
+   changes the signed input. The original protected bytes are reused verbatim.
 3. **An empty protected bucket is `h''`, not `h'A0'`.** A zero-length byte
    string, not an encoded empty map, and the parser never "repairs" it.
 4. **ECDSA signatures are `r ‖ s`, not DER**, each component zero-padded to the
@@ -729,8 +752,8 @@ keys before any signature checks. Above the default of 4,096 pairs,
    A DER signature produces an error message that says so.
 5. **Low-S normalization is a policy, not a rule.** `@noble/curves` normalizes
    `s` by default; COSE does not, and RFC 6979 publishes the un-normalized
-   values. Signing here passes `lowS: false` so that the bytes match the C#
-   reference implementation, and verification passes it too so that a meter
+   values. Signing here passes `lowS: false` so that the bytes match COSE.NET
+   in deterministic mode. Verification passes it too so that a meter
    which signs without normalizing is not refused.
 
 Key material has its own version of the same trap: coordinates and private keys
@@ -745,8 +768,8 @@ pads, and checks the width whenever a key is actually used.
 npm install && npm test
 ```
 
-The tests are pinned against the same published vectors the C# implementation
-uses — same RFCs, same appendices, same transcription:
+The tests use the same published vectors as the
+[COSE.NET test suite](https://github.com/Vanaheimr/COSE.NET/tree/master/COSETests).
 
 - **RFC 9052 C.2.1** — `COSE_Sign1`, including the external-AAD variant and the
   untagged form.
@@ -799,8 +822,8 @@ uses — same RFCs, same appendices, same transcription:
   authority, a chain signed with Ed25519 and one signed with ML-DSA-65, expired
   and not-yet-valid certificates, an issuer that is not an authority, and a
   chain that certifies the wrong key.
-- **The worked signed record of the specification** — 713 bytes produced by the
-  C# implementation: the station's signature verifies *and is reproduced byte
+- **The worked signed record of the specification** — 713 bytes produced by
+  the C# code now in COSE.NET. The station's signature verifies *and is reproduced byte
   for byte*, both meter readings verify and are reproduced, the operator's
   countersignature verifies, the two metrological readings decode to the values
   the document prints, and all three key identifiers recompute as RFC 9679
@@ -826,14 +849,13 @@ hands the same eight key parameters to `node:crypto` — the only place in this
 repository that uses it — and requires that what this package signs OpenSSL
 verifies, that what OpenSSL signs this package verifies, and that
 RSASSA-PKCS1-v1_5, which has no randomness at all, comes out of both as the
-very same bytes. Styx checks its own RSA this way against the RSA of .NET, so
-the conformance suite then compares two implementations that each already
-agree with a third.
+very same bytes. [COSE.NET's RSA tests](https://github.com/Vanaheimr/COSE.NET/blob/master/COSETests/COSERSATests.cs)
+use the .NET platform implementation for an independent comparison.
 
 ## Benchmarks
 
-Cross-implementation signing and verification against `COSE.NET` and `COSE.RS`
-live in [MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests).
+Cross-implementation signing and verification with COSE.NET, COSE.PY and
+COSE.RS live in [MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests).
 
 `npm run bench` reports median milliseconds per operation and throughput
 over five warmed-up batches. It covers ES256, ML-DSA-44, composite keys,
@@ -867,9 +889,12 @@ may leave the ratio unchanged. Use `npm run bench` to check absolute times.
 `ci.yml` installs everything from the lock file — the CBOR codec included,
 which since its first release arrives here the way it arrives everywhere —
 then type-checks both views of `src/`, assembles the same artifact a release
-would publish, and runs the vectors above on Node 22, 24 and 26 on Linux, and
-on Node 22 on Windows and macOS. A separate job runs the built package in
-Chromium, Firefox and WebKit and checks its public entry on Node 20.19.0.
+would publish, and runs the vectors above on Node 24 and 26 on Linux, and
+on Node 24 on Windows and macOS. A separate job runs the built package in
+Chromium, Firefox and WebKit and checks its public entry on Node 24.0.0.
+The normal suite compiles and executes the TypeScript examples in this README
+and checks the public declaration snapshot. CI also installs the packed
+tarball into a fresh TypeScript project and runs an existing consumer.
 
 `nightly.yml` is a real drift detector rather than the same run on a timer.
 The foundations here — the CBOR codec and the `@noble` libraries — are
@@ -877,7 +902,7 @@ versioned releases, which pull requests install from the lock file and the
 nightly installs without one. A release cut yesterday can break these tests
 overnight — the curve library has already done it once, by normalising ECDSA's
 `s` where COSE does not. Drift in the codec's *unreleased* master belongs to
-the conformance suite below, which builds both implementations from source.
+the conformance suite below, which builds the implementations from source.
 
 Dependabot turns those releases into pull requests, so that a release that
 passes arrives through `ci.yml` like any other change: daily for npm — the
@@ -885,11 +910,10 @@ passes arrives through `ci.yml` like any other change: daily for npm — the
 its minors is a range change and a COSE minor with it, the development
 tooling in one — and weekly for the GitHub Actions.
 
-The third badge is the one that matters most and belongs to another repository:
-[MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests)
-signs every case with **both** this implementation and the C# one and hands
-each message to the other to verify. Nothing in this repository can catch two
-implementations that quietly disagree about a byte; that suite is what does.
+The cross-signing badge tracks
+[MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests).
+The suite passes messages between COSE.NET, COSE.TS, COSE.PY and COSE.RS
+to check interoperability across C#, TypeScript, Python and Rust.
 
 ## A note on German calibration law
 
@@ -906,23 +930,11 @@ look like.
 
 ## Publishing
 
-```
-npm version 0.17.0 --no-git-tag-version
-git commit -a
-git tag -s v0.17.0 -m "v0.17.0"
-git push origin master v0.17.0
-git push git1 master v0.17.0
-git push git2 master v0.17.0
-
-npm run verify
-npm pack --dry-run
-npm pack
-npm login
-npm whoami
-npm publish
-```
+Follow the [release checklist](https://github.com/Vanaheimr/COSE.TS/blob/master/docs/releasing.md).
+The tag workflow tests the packed library in an isolated project. A maintainer
+publishes manually with MFA after the signed tag has passed verification.
 
 
 ## License
 
-[Apache License 2.0](LICENSE), matching both reference implementations.
+[Apache License 2.0](LICENSE).

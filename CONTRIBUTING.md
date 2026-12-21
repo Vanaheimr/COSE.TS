@@ -2,14 +2,15 @@
 
 Thank you for considering a contribution. This library signs measurement data
 that legal metrology depends on, so a few of the rules below are stricter than
-in an average TypeScript project. They exist because a signature that fails at
-the other implementation — or verifies when it must not — is worse than a
+in an average TypeScript project. They exist because a signature that fails in
+another implementation — or verifies when it must not — is worse than a
 missing feature.
 
 ## Getting started
 
-Use Node 22.18+, 24.11+ or 26+ on the respective release lines for development.
-The published runtime supports Node 20.19.0 and later.
+Use Node.js 24.11+ on the 24.x line or Node.js 26+ for development.
+The published package runs on Node.js 24.0.0 and later. The build tool
+`tsup` requires at least 24.11.0 on the 24.x line.
 
 ```bash
 npm ci
@@ -27,14 +28,11 @@ messages, issues and pull requests.
 
 ## The rules that are not negotiable
 
-1. **Foreign bytes are the contract.** A COSE message is somebody else's
-   bytes: its header maps keep the order the signer wrote, its tagged or
-   untagged form is remembered, and re-encoding reproduces the input exactly —
-   the fuzz suite asserts the round trip as a fixed point. Never normalise
-   away a distinction the wire made; re-sorting a map invalidates signatures
-   this library never touched. The one deliberate exception is the RFC 9679
-   thumbprint, where deterministic encoding is what the specification asks
-   for.
+1. **Preserve authenticated bytes.** Reuse the protected byte string verbatim
+   and preserve header map order and tag presence. Outer CBOR heads may
+   shorten during serialization. Test the original protected bytes separately
+   from the stable encoding after the first round trip. RFC 9679 thumbprints
+   require deterministic encoding.
 
 2. **Verification returns; malformation throws; nothing else escapes.**
    A failed signature, tag or decryption is the expected outcome of checking
@@ -42,14 +40,12 @@ messages, issues and pull requests.
    broken input throws `CoseError`. A `TypeError` or `RangeError` escaping a
    parser is a defect — `tests/fuzz` exists to catch exactly that, and has.
 
-3. **An algorithm exists when the other implementation can check it.** Every
-   algorithm here is pinned against published vectors, byte for byte, and
-   cross-signed against Styx's `Illias/COSE` by the
+3. **Check algorithms across implementations.** Pin the implementation to
+   independent vectors and check interoperability with
+   [COSE.NET](https://github.com/Vanaheimr/COSE.NET) through the
    [conformance suite](https://github.com/Vanaheimr/MCBORConformanceTests).
-   Adding one this library's counterpart does not carry adds surface nothing
-   can compare; the README records why AES-CCM, ChaCha20/Poly1305 and
-   `COSE_Countersignature0` are absent, and additions of that kind start with
-   that argument, not with code.
+   The suite also covers COSE.PY and COSE.RS. Explain how a proposed
+   algorithm will be checked against another implementation before adding it.
 
 4. **One implementation, both platforms.** Nothing in `src/` touches `node:*`,
    `Buffer` or WebCrypto; the cryptography is the `@noble` family end to end.
@@ -73,7 +69,9 @@ messages, issues and pull requests.
 
 After building, run `npx playwright install chromium firefox webkit` once
 and `npm run test:browser` to exercise the built package in all three engines.
-Run `node scripts/runtime-smoke.mjs` to check the package import.
+Run `node scripts/runtime-smoke.mjs` to check the built package with both
+ESM and CommonJS. CI passes `--minimum` to check the exact Node.js version
+declared in `engines.node`.
 
 `npm run bench` measures ES256, ML-DSA-44, composite signing and verification,
 certificate parsing and chain validation. It reports the median of five
@@ -96,7 +94,37 @@ work checks in `tests/performance.test.ts` so they run with the normal suite.
   has stopped reaching the parser. If you narrow the corpus, expect those
   floors to fail, and fix the corpus rather than the floor.
 
+## Public API and compatibility
+
+After building, `npm run test:api` compares the public declarations with
+[the reviewed snapshot](tests/public-api.txt). It follows re-exports, omits
+private members and records the external codec exports by name. Review
+dependency changes separately. The check runs in the normal test suite.
+For intentional changes, inspect the failing diff against the previous release,
+update with `npm run test:api -- -u` and review the snapshot diff in Git.
+Record behavior changes and migration steps under `[Unreleased]`.
+
+Mark deprecated exports with TypeDoc `@deprecated`, name the replacement,
+provide a migration example and keep the old behavior tested. Remove them
+only in an announced breaking release (minor before 1.0, major afterwards).
+Keep existing consumer fixtures in [tests/consumers](tests/consumers) working
+through the migration period.
+
+`npm run test:package` installs the tarball in a fresh project, checks ESM and
+CommonJS and compiles and runs the previous API consumer there. It requires
+a build and either registry access or cached dependencies. Follow the
+[release checklist](docs/releasing.md) for a release.
+
 ## Documentation
+
+- Keep the [message architecture](docs/architecture.md) in sync with changes
+  to message layouts, authenticated inputs and dependencies between modules.
+- After changing the algorithm or curve registry, run `npm run docs:algorithms`.
+  Review and commit both [the reference](docs/algorithms.md) and the generated
+  table in README.md. The test suite checks both against the source registries.
+- Every TypeScript fence in README.md has a unique `<!-- example: name -->`
+  marker. Add its inputs and expected result to [the example tests](tests/readme.test.ts).
+  They compile and execute the exact snippets against the built package.
 
 - Every exported function, class and interface carries a doc comment saying
   what it is for, not what it does. `npm run docs:api` builds the reference,

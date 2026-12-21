@@ -16,13 +16,32 @@ import { ALL_ALGORITHMS, ALL_CURVES, cbor,
          CoseAlgorithms, CoseCurves, CoseError,
          CoseKey, CoseSign1, isEddsaCurve,
          isImplemented,
-         KEY_TYPE_EC2, KEY_TYPE_OKP,
+         KEY_TYPE_AKP, KEY_TYPE_EC2, KEY_TYPE_OKP,
+         KEY_TYPE_RSA, KEY_TYPE_SYMMETRIC,
          KeyLabel }                          from '../src/index.ts';
 import { CONTENT, hex, KEY_11, KEY_BILBO,
          unhex }                             from './vectors.ts';
 
 
 describe('a COSE key', () => {
+
+    it.each([KEY_TYPE_EC2, KEY_TYPE_OKP, KEY_TYPE_RSA, KEY_TYPE_SYMMETRIC, KEY_TYPE_AKP])('reads common labels with kty %i last', type => {
+        const extra = [[cbor.text('1'), cbor.int(9)], [cbor.int(-99), cbor.text('extension')]] as const;
+        const bytes = cbor.bytes(Uint8Array.of(1));
+        const curve = type === KEY_TYPE_EC2 ? CoseCurves.P256 : type === KEY_TYPE_OKP ? CoseCurves.Ed25519 : null;
+        const value = cbor.map([
+            extra[0], [cbor.int(-1), curve ? cbor.int(curve.id) : bytes],
+            [cbor.int(2), bytes], extra[1], [cbor.int(4), cbor.array([cbor.int(2)])],
+            ...(type === KEY_TYPE_RSA ? [[cbor.int(-2), bytes] as const] : []),
+            [cbor.int(1), cbor.int(type)],
+        ]);
+        const key = CoseKey.parse(value);
+        expect(key.keyType).toBe(type);
+        expect(key.keyIdentifier).toEqual(Uint8Array.of(1));
+        expect(key.keyOperations).toEqual(cbor.array([cbor.int(2)]));
+        expect(key.additional).toEqual(extra);
+        expect(CoseKey.parse(key.toBytes()).additional).toEqual(extra);
+    });
 
     it('writes its labels in the order that is also the deterministic one', () => {
 

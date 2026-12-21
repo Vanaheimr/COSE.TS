@@ -14,9 +14,8 @@
  * and the other way round, and RSASSA-PKCS1-v1_5 — which has no salt and no
  * randomness at all — has to come out of both as the very same bytes.
  *
- * Styx checks its own RSA exactly this way against the RSA of .NET, and the
- * cross-implementation conformance suite then holds those two to each other.
- * Three implementations, and no published vector needed.
+ * COSE.NET compares its RSA implementation with the .NET platform's RSA.
+ * The conformance suite then compares COSE.NET with COSE.TS.
  *
  * `node:crypto` appears here and nowhere in `src/`: the library is the `@noble`
  * family end to end, and `tests/bundle.test.ts` is what enforces that. A test

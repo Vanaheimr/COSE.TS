@@ -1,0 +1,1164 @@
+export ALL_ALGORITHMS
+ALL_ALGORITHMS: readonly CoseAlgorithm[]
+
+export ALL_CURVES
+ALL_CURVES: readonly CoseCurve[]
+
+export CHACHA_KEY_SIZE
+CHACHA_KEY_SIZE = 32
+
+export CHACHA_NONCE_SIZE
+CHACHA_NONCE_SIZE = 12
+
+export CHACHA_TAG_SIZE
+CHACHA_TAG_SIZE = 16
+
+export COMPOSITE_PREFIX
+COMPOSITE_PREFIX: Uint8Array<ArrayBuffer>
+
+export COSE_ENCRYPT0_TAG
+COSE_ENCRYPT0_TAG = 16
+
+export COSE_ENCRYPT_TAG
+COSE_ENCRYPT_TAG = 96
+
+export COSE_MAC0_TAG
+COSE_MAC0_TAG = 17
+
+export COSE_MAC_TAG
+COSE_MAC_TAG = 97
+
+export COSE_SIGN1_TAG
+COSE_SIGN1_TAG = 18
+
+export COSE_SIGN_TAG
+COSE_SIGN_TAG = 98
+
+export COUNTERSIGNATURE_CONTEXT
+COUNTERSIGNATURE_CONTEXT = "CounterSignatureV2"
+
+export CborError
+from @vanaheimr/metrological-cbor: CborError
+
+export CompositeAlgorithms
+CompositeAlgorithms: {
+    readonly MLDSA44_Ed25519: CompositeParameters;
+}
+
+export CoseAlgorithms
+CoseAlgorithms: {
+    readonly ES256: CoseAlgorithm;
+    readonly ES384: CoseAlgorithm;
+    readonly ES512: CoseAlgorithm;
+    readonly ES256K: CoseAlgorithm;
+    readonly ESP256: CoseAlgorithm;
+    readonly ESP384: CoseAlgorithm;
+    readonly ESP512: CoseAlgorithm;
+    readonly ESB256: CoseAlgorithm;
+    readonly ESB320: CoseAlgorithm;
+    readonly ESB384: CoseAlgorithm;
+    readonly ESB512: CoseAlgorithm;
+    readonly EdDSA: CoseAlgorithm;
+    readonly Ed25519: CoseAlgorithm;
+    readonly Ed448: CoseAlgorithm;
+    readonly MLDSA44: CoseAlgorithm;
+    readonly MLDSA65: CoseAlgorithm;
+    readonly MLDSA87: CoseAlgorithm;
+    readonly MLDSA44_Ed25519: CoseAlgorithm;
+    readonly PS256: CoseAlgorithm;
+    readonly PS384: CoseAlgorithm;
+    readonly PS512: CoseAlgorithm;
+    readonly RS256: CoseAlgorithm;
+    readonly RS384: CoseAlgorithm;
+    readonly RS512: CoseAlgorithm;
+    readonly HMAC256_64: CoseAlgorithm;
+    readonly HMAC256_256: CoseAlgorithm;
+    readonly HMAC384_384: CoseAlgorithm;
+    readonly HMAC512_512: CoseAlgorithm;
+    readonly A128GCM: CoseAlgorithm;
+    readonly A192GCM: CoseAlgorithm;
+    readonly A256GCM: CoseAlgorithm;
+    readonly ChaCha20Poly1305: CoseAlgorithm;
+    readonly A128KW: CoseAlgorithm;
+    readonly A192KW: CoseAlgorithm;
+    readonly A256KW: CoseAlgorithm;
+    readonly direct: CoseAlgorithm;
+    readonly ECDH_ES_HKDF_256: CoseAlgorithm;
+    readonly ECDH_ES_HKDF_512: CoseAlgorithm;
+    readonly ECDH_ES_A128KW: CoseAlgorithm;
+    readonly ECDH_ES_A192KW: CoseAlgorithm;
+    readonly ECDH_ES_A256KW: CoseAlgorithm;
+    readonly SHA256: CoseAlgorithm;
+    readonly SHA384: CoseAlgorithm;
+    readonly SHA512: CoseAlgorithm;
+    readonly SHA1: CoseAlgorithm;
+}
+
+export CoseCertificateChain
+export declare class CoseCertificateChain {
+    readonly certificates: readonly X509Certificate[];
+    constructor(certificates: readonly X509Certificate[]);
+    get endEntity(): X509Certificate;
+    publicKey(): CoseKey;
+    static fromCbor(value: CborValue): CoseCertificateChain;
+    toCbor(): CborValue;
+    validate(trustAnchors: readonly X509Certificate[], options?: ChainValidationOptions): Verification;
+    toString(): string;
+}
+
+export CoseCertificateHash
+export declare class CoseCertificateHash {
+    readonly algorithm: CoseAlgorithm;
+    readonly value: Uint8Array;
+    constructor(algorithm: CoseAlgorithm, value: Uint8Array);
+    static from(certificate: X509Certificate, algorithm?: CoseAlgorithm): CoseCertificateHash;
+    static fromCbor(value: CborValue): CoseCertificateHash;
+    toCbor(): CborValue;
+    matches(certificate: X509Certificate): Verification;
+}
+
+export CoseCurves
+CoseCurves: {
+    readonly P256: CoseCurve;
+    readonly P384: CoseCurve;
+    readonly P521: CoseCurve;
+    readonly X25519: CoseCurve;
+    readonly X448: CoseCurve;
+    readonly Ed25519: CoseCurve;
+    readonly Ed448: CoseCurve;
+    readonly secp256k1: CoseCurve;
+    readonly brainpoolP256r1: CoseCurve;
+    readonly brainpoolP320r1: CoseCurve;
+    readonly brainpoolP384r1: CoseCurve;
+    readonly brainpoolP512r1: CoseCurve;
+}
+
+export CoseEncrypt
+export declare class CoseEncrypt extends CoseEncryptedBase {
+    #private;
+    readonly recipients: readonly CoseRecipient[];
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, ciphertext: Uint8Array | null, recipients: readonly CoseRecipient[], isTagged?: boolean);
+    toBeEncrypted(externalAad?: Uint8Array | null): Uint8Array;
+    static encrypt(plaintext: Uint8Array, contentKey: CoseKey, recipients: readonly CoseRecipient[], options: EncryptOptions): CoseEncrypt;
+    decrypt(key: CoseKey, options?: DecryptOptions): Decryption;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseEncrypt;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    toString(): string;
+}
+
+export CoseEncrypt0
+export declare class CoseEncrypt0 extends CoseEncryptedBase {
+    #private;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, ciphertext: Uint8Array | null, isTagged?: boolean);
+    toBeEncrypted(externalAad?: Uint8Array | null): Uint8Array;
+    static encrypt(plaintext: Uint8Array, key: CoseKey, options: EncryptOptions): CoseEncrypt0;
+    static encryptWithHeaders(plaintext: Uint8Array, key: CoseKey, protectedHeader: CoseHeaders, unprotectedHeader: CoseHeaders | null, options: EncryptOptions): CoseEncrypt0;
+    decrypt(key: CoseKey, options?: DecryptOptions): Decryption;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseEncrypt0;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    toString(): string;
+}
+
+export CoseError
+export declare class CoseError extends Error {
+    readonly name = "CoseError";
+    constructor(message: string, options?: ErrorOptions);
+}
+
+export CoseHeaders
+export declare class CoseHeaders {
+    readonly parameters: readonly CborEntry[];
+    constructor(parameters?: readonly CborEntry[]);
+    static readonly empty: CoseHeaders;
+    get count(): number;
+    get isEmpty(): boolean;
+    static create(algorithm?: CoseAlgorithm | null, keyIdentifier?: Uint8Array | null): CoseHeaders;
+    static parse(value: CborValue): CoseHeaders;
+    static parseProtected(protectedBytes: Uint8Array): CoseHeaders;
+    get(labelValue: CborValue): CborValue | null;
+    has(labelValue: CborValue): boolean;
+    set(labelValue: CborValue, value: CborValue): CoseHeaders;
+    get algorithm(): CoseAlgorithm | null;
+    permitsAlgorithm(algorithm: CoseAlgorithm): boolean;
+    get keyIdentifier(): Uint8Array | null;
+    get contentType(): CborValue | null;
+    get critical(): readonly CborValue[] | null;
+    toCbor(): CborValue;
+    toProtectedBytes(): Uint8Array;
+}
+
+export CoseKey
+export declare class CoseKey {
+    readonly keyType: number;
+    readonly keyIdentifier: Uint8Array | null;
+    readonly algorithm: CoseAlgorithm | null;
+    readonly keyOperations: CborValue | null;
+    readonly curveId: number | null;
+    readonly x: Uint8Array | null;
+    readonly y: Uint8Array | null;
+    readonly d: Uint8Array | null;
+    readonly pub: Uint8Array | null;
+    readonly priv: Uint8Array | null;
+    readonly k: Uint8Array | null;
+    readonly n: Uint8Array | null;
+    readonly e: Uint8Array | null;
+    readonly p: Uint8Array | null;
+    readonly q: Uint8Array | null;
+    readonly dP: Uint8Array | null;
+    readonly dQ: Uint8Array | null;
+    readonly qInv: Uint8Array | null;
+    readonly other: CborValue | null;
+    readonly additional: readonly CborEntry[];
+    private constructor();
+    allowsOperation(operation: CoseKeyOperation): boolean;
+    requireOperation(...operations: CoseKeyOperation[]): void;
+    requireAlgorithm(algorithm: CoseAlgorithm): void;
+    get curve(): CoseCurve | null;
+    get isPrivate(): boolean;
+    static fromPrivateScalar(curve: CoseCurve, d: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromOkpPrivateKey(curve: CoseCurve, d: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromAkpSeed(algorithm: CoseAlgorithm, seed: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromAkpPublicKey(algorithm: CoseAlgorithm, pub: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromSymmetricKey(k: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromRsaPrivateKey(key: RsaPrivateKey, parts?: CoseKeyParts): CoseKey;
+    static fromRsaPublicKey(n: Uint8Array, e: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromOkpPublicKey(curve: CoseCurve, x: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static fromCoordinates(curve: CoseCurve, x: Uint8Array, y: Uint8Array, parts?: CoseKeyParts): CoseKey;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseKey;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    publicKey(): CoseKey;
+    withAlgorithm(algorithm: CoseAlgorithm): CoseKey;
+    publicKeyBytes(): Uint8Array;
+    privateKeyBytes(): Uint8Array;
+    signingKey(algorithm?: CoseAlgorithm | null): Uint8Array | RsaPrivateKey;
+    verificationKey(algorithm?: CoseAlgorithm | null): Uint8Array | RsaPublicKey;
+    thumbprintInput(): Uint8Array;
+    thumbprint(hash?: DigestAlgorithm): Uint8Array;
+    thumbprintKeyIdentifier(length?: number, hash?: DigestAlgorithm): Uint8Array;
+    withThumbprintKeyIdentifier(length?: number, hash?: DigestAlgorithm): CoseKey;
+}
+
+export CoseKeyOperation
+CoseKeyOperation: {
+    readonly Sign: 1;
+    readonly Verify: 2;
+    readonly Encrypt: 3;
+    readonly Decrypt: 4;
+    readonly WrapKey: 5;
+    readonly UnwrapKey: 6;
+    readonly DeriveKey: 7;
+    readonly DeriveBits: 8;
+    readonly MacCreate: 9;
+    readonly MacVerify: 10;
+}
+export type CoseKeyOperation = typeof CoseKeyOperation[keyof typeof CoseKeyOperation];
+
+export CoseMac
+export declare class CoseMac {
+    #private;
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly payload: Uint8Array | null;
+    readonly tag: Uint8Array;
+    readonly recipients: readonly CoseRecipient[];
+    readonly isTagged: boolean;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, payload: Uint8Array | null, tag: Uint8Array, recipients: readonly CoseRecipient[], isTagged?: boolean);
+    get isDetached(): boolean;
+    get algorithm(): CoseAlgorithm | null;
+    static toBeMaced(protectedHeaderBytes: Uint8Array, payload: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    toBeMaced(options?: {
+        externalAad?: Uint8Array | null;
+        detachedPayload?: Uint8Array | null;
+    }): Uint8Array;
+    static create(payload: Uint8Array, contentKey: CoseKey, recipients: readonly CoseRecipient[], options?: MacOptions): CoseMac;
+    verify(key: CoseKey, options?: MacVerifyOptions): Verification;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseMac;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    toString(): string;
+}
+
+export CoseMac0
+export declare class CoseMac0 {
+    #private;
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly payload: Uint8Array | null;
+    readonly tag: Uint8Array;
+    readonly isTagged: boolean;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, payload: Uint8Array | null, tag: Uint8Array, isTagged?: boolean);
+    get isDetached(): boolean;
+    get algorithm(): CoseAlgorithm | null;
+    get keyIdentifier(): Uint8Array | null;
+    static toBeMaced(protectedHeaderBytes: Uint8Array, payload: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    toBeMaced(options?: {
+        externalAad?: Uint8Array | null;
+        detachedPayload?: Uint8Array | null;
+    }): Uint8Array;
+    static create(payload: Uint8Array, key: CoseKey, options?: Mac0Options): CoseMac0;
+    static createWithHeaders(payload: Uint8Array, key: CoseKey, protectedHeader: CoseHeaders, unprotectedHeader?: CoseHeaders | null, options?: Mac0Options): CoseMac0;
+    verify(key: CoseKey, options?: Mac0VerifyOptions): Verification;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseMac0;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    detach(): CoseMac0;
+}
+
+export CoseRecipient
+export declare class CoseRecipient {
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly ciphertext: Uint8Array;
+    readonly recipients: readonly CoseRecipient[];
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, ciphertext: Uint8Array, recipients?: readonly CoseRecipient[]);
+    get algorithm(): CoseAlgorithm | null;
+    get keyIdentifier(): Uint8Array | null;
+    get certificateThumbprint(): CoseCertificateHash | null;
+    isFor(certificate: X509Certificate): boolean;
+    static direct(key: CoseKey, options?: RecipientOptions): CoseRecipient;
+    static keyWrap(contentKey: Uint8Array, keyEncryptionKey: CoseKey, options?: RecipientOptions): CoseRecipient;
+    static ecdhDirect(recipientKey: CoseKey, ephemeralKey: CoseKey, contentAlgorithm: CoseAlgorithm, options?: EcdhRecipientOptions & {
+        readonly algorithm?: CoseAlgorithm;
+    }): AgreedRecipient;
+    static ecdhKeyWrap(contentKey: Uint8Array, recipientKey: CoseKey, ephemeralKey: CoseKey, algorithm: CoseAlgorithm, options?: EcdhRecipientOptions): CoseRecipient;
+    contentKey(key: CoseKey, contentAlgorithm?: CoseAlgorithm | null): Uint8Array | null;
+    static parse(value: CborValue, options?: CoseParseLimits): CoseRecipient;
+    toCbor(): CborValue;
+    toString(): string;
+}
+
+export CoseSign
+export declare class CoseSign {
+    #private;
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly payload: Uint8Array | null;
+    readonly signatures: readonly CoseSignature[];
+    readonly isTagged: boolean;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, payload: Uint8Array | null, signatures: readonly CoseSignature[], isTagged?: boolean);
+    get isDetached(): boolean;
+    static toBeSigned(bodyProtectedHeaderBytes: Uint8Array, signatureProtectedHeaderBytes: Uint8Array, payload: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    toBeSigned(signature: CoseSignature, options?: {
+        externalAad?: Uint8Array | null;
+        detachedPayload?: Uint8Array | null;
+    }): Uint8Array;
+    static sign(payload: Uint8Array, key: CoseKey, options?: Sign1Options): CoseSign;
+    addSignature(key: CoseKey, options?: Sign1Options & {
+        detachedPayload?: Uint8Array | null;
+    }): CoseSign;
+    verify(signature: CoseSignature, key: CoseKey, options?: VerifyOptions): Verification;
+    verifyAny(key: CoseKey, options?: VerifyOptions): CoseSignature | null;
+    verifySignatures(keys: readonly CoseKey[], options?: MultiVerifyOptions): readonly SignatureVerification[];
+    verifyAll(keys: readonly CoseKey[], options?: MultiVerifyOptions): Verification;
+    verifyThreshold(keys: readonly CoseKey[], threshold: number, options?: MultiVerifyOptions): Verification;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseSign;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+}
+
+export CoseSign1
+export declare class CoseSign1 {
+    #private;
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly payload: Uint8Array | null;
+    readonly signature: Uint8Array;
+    readonly isTagged: boolean;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, payload: Uint8Array | null, signature: Uint8Array, isTagged?: boolean);
+    get isDetached(): boolean;
+    get algorithm(): CoseAlgorithm | null;
+    get keyIdentifier(): Uint8Array | null;
+    static toBeSigned(protectedHeaderBytes: Uint8Array, payload: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    toBeSigned(options?: {
+        externalAad?: Uint8Array | null;
+        detachedPayload?: Uint8Array | null;
+    }): Uint8Array;
+    static sign(payload: Uint8Array, key: CoseKey, options?: Sign1Options): CoseSign1;
+    static signWithApplicationAlgorithm(payload: Uint8Array, key: CoseKey, options?: Sign1Options): CoseSign1;
+    static signWithHeaders(payload: Uint8Array, key: CoseKey, protectedHeader: CoseHeaders, unprotectedHeader?: CoseHeaders | null, options?: Sign1Options, applicationAlgorithm?: CoseAlgorithm | null): CoseSign1;
+    verify(key: CoseKey, options?: VerifyOptions): Verification;
+    get certificateChain(): CoseCertificateChain | null;
+    get certificateThumbprint(): CoseCertificateHash | null;
+    verifyWithCertificateChain(trustAnchors: readonly X509Certificate[], options?: CertificateChainVerifyOptions): CertificateChainVerification;
+    get countersignatures(): readonly CoseSignature[];
+    get rfc8152Countersignatures(): readonly CoseSignature[];
+    static toBeCountersigned(bodyProtectedHeaderBytes: Uint8Array, countersignatureProtectedHeaderBytes: Uint8Array, payload: Uint8Array, signature: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    static toBeRfc8152Countersigned(bodyProtectedHeaderBytes: Uint8Array, countersignatureProtectedHeaderBytes: Uint8Array, payload: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+    toBeCountersigned(countersignature: CoseSignature, options?: {
+        externalAad?: Uint8Array | null;
+        detachedPayload?: Uint8Array | null;
+    }): Uint8Array;
+    addCountersignature(key: CoseKey, options?: Sign1Options & {
+        detachedPayload?: Uint8Array | null;
+    }): CoseSign1;
+    verifyCountersignature(countersignature: CoseSignature, key: CoseKey, options?: VerifyOptions): Verification;
+    verifyRfc8152Countersignature(countersignature: CoseSignature, key: CoseKey, options?: VerifyOptions): Verification;
+    static parse(input: Uint8Array | CborValue, options?: CoseParseLimits): CoseSign1;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+    detach(): CoseSign1;
+    attach(payload: Uint8Array): CoseSign1;
+}
+
+export CoseSignature
+export declare class CoseSignature {
+    readonly protectedHeaderBytes: Uint8Array;
+    readonly protectedHeader: CoseHeaders;
+    readonly unprotectedHeader: CoseHeaders;
+    readonly signature: Uint8Array;
+    constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, signature: Uint8Array);
+    get algorithm(): CoseAlgorithm | null;
+    get keyIdentifier(): Uint8Array | null;
+    static parse(value: CborValue): CoseSignature;
+    toCbor(): CborValue;
+    toBytes(): Uint8Array;
+}
+
+export DEFAULT_COSE_LIMITS
+DEFAULT_COSE_LIMITS: Required<CoseParseLimits>
+
+export DETERMINISTIC
+DETERMINISTIC: Readonly<{
+    readonly mapKeys: "sorted";
+    readonly floats: "shortest";
+}>
+
+export DerReader
+export declare class DerReader {
+    #private;
+    constructor(data: Uint8Array, what: string);
+    get atEnd(): boolean;
+    get remaining(): Uint8Array;
+    read(expectedTag?: number): Asn1Node;
+    readOptional(tag: number): Asn1Node | null;
+    peekIs(tag: number): boolean;
+    expectEnd(): void;
+}
+
+export ENCRYPT0_CONTEXT
+ENCRYPT0_CONTEXT = "Encrypt0"
+
+export ENCRYPT_CONTEXT
+ENCRYPT_CONTEXT = "Encrypt"
+
+export GCM_NONCE_SIZE
+GCM_NONCE_SIZE = 12
+
+export GCM_TAG_SIZE
+GCM_TAG_SIZE = 16
+
+export HeaderLabel
+HeaderLabel: {
+    readonly algorithm: 1;
+    readonly critical: 2;
+    readonly contentType: 3;
+    readonly keyIdentifier: 4;
+    readonly iv: 5;
+    readonly partialIv: 6;
+    readonly counterSignature: 7;
+    readonly counterSignatureV2: 11;
+    readonly counterSignature0V2: 12;
+    readonly x5Bag: 32;
+    readonly x5Chain: 33;
+    readonly x5T: 34;
+    readonly x5U: 35;
+    readonly ephemeralKey: -1;
+    readonly salt: -20;
+    readonly partyUIdentity: -21;
+    readonly partyUNonce: -22;
+    readonly partyUOther: -23;
+    readonly partyVIdentity: -24;
+    readonly partyVNonce: -25;
+    readonly partyVOther: -26;
+}
+
+export KEY_TYPE_AKP
+KEY_TYPE_AKP = 7
+
+export KEY_TYPE_EC2
+KEY_TYPE_EC2 = 2
+
+export KEY_TYPE_OKP
+KEY_TYPE_OKP = 1
+
+export KEY_TYPE_RSA
+KEY_TYPE_RSA = 3
+
+export KEY_TYPE_SYMMETRIC
+KEY_TYPE_SYMMETRIC = 4
+
+export KeyLabel
+KeyLabel: {
+    readonly keyType: 1;
+    readonly keyIdentifier: 2;
+    readonly algorithm: 3;
+    readonly keyOperations: 4;
+    readonly curve: -1;
+    readonly x: -2;
+    readonly y: -3;
+    readonly d: -4;
+    readonly pub: -1;
+    readonly priv: -2;
+    readonly k: -1;
+    readonly n: -1;
+    readonly e: -2;
+    readonly rsaD: -3;
+    readonly p: -4;
+    readonly q: -5;
+    readonly dP: -6;
+    readonly dQ: -7;
+    readonly qInv: -8;
+    readonly other: -9;
+    readonly rI: -10;
+    readonly dI: -11;
+    readonly tI: -12;
+}
+
+export KeyUsage
+KeyUsage: {
+    readonly digitalSignature: 0;
+    readonly nonRepudiation: 1;
+    readonly keyEncipherment: 2;
+    readonly dataEncipherment: 3;
+    readonly keyAgreement: 4;
+    readonly keyCertSign: 5;
+    readonly cRLSign: 6;
+    readonly encipherOnly: 7;
+    readonly decipherOnly: 8;
+}
+
+export MAC0_CONTEXT
+MAC0_CONTEXT = "MAC0"
+
+export MAC_CONTEXT
+MAC_CONTEXT = "MAC"
+
+export MLDSA_PARAMETER_SETS
+MLDSA_PARAMETER_SETS: readonly [
+    "ML-DSA-44",
+    "ML-DSA-65",
+    "ML-DSA-87"
+]
+
+export MLDSA_SEED_SIZE
+MLDSA_SEED_SIZE = 32
+
+export MLDSA_SIZES
+MLDSA_SIZES: Readonly<Record<MldsaParameterSet, {
+    publicKey: number;
+    signature: number;
+}>>
+
+export NO_BYTES
+NO_BYTES: Uint8Array<ArrayBuffer>
+
+export PRESERVE
+PRESERVE: Readonly<{
+    readonly mapKeys: "preserve";
+    readonly floats: "preserve";
+}>
+
+export RFC8152_COUNTERSIGNATURE_CONTEXT
+RFC8152_COUNTERSIGNATURE_CONTEXT = "CounterSignature"
+
+export RSA_MINIMUM_MODULUS_BITS
+RSA_MINIMUM_MODULUS_BITS = 2048
+
+export SIGNATURE_CONTEXT
+SIGNATURE_CONTEXT = "Signature1"
+
+export Tag
+Tag: {
+    readonly boolean: 1;
+    readonly integer: 2;
+    readonly bitString: 3;
+    readonly octetString: 4;
+    readonly null: 5;
+    readonly objectIdentifier: 6;
+    readonly utf8String: 12;
+    readonly printableString: 19;
+    readonly teletexString: 20;
+    readonly ia5String: 22;
+    readonly utcTime: 23;
+    readonly generalizedTime: 24;
+    readonly bmpString: 30;
+    readonly universalString: 28;
+    readonly sequence: 48;
+    readonly set: 49;
+}
+
+export VERIFIED
+VERIFIED: Verification
+
+export X509Certificate
+export declare class X509Certificate {
+    readonly encoded: Uint8Array;
+    readonly tbsBytes: Uint8Array;
+    readonly version: number;
+    readonly serialNumber: bigint;
+    readonly issuer: X509Name;
+    readonly subject: X509Name;
+    readonly notBefore: Date;
+    readonly notAfter: Date;
+    readonly publicKey: CoseKey;
+    readonly restrictedToRsassaPss: boolean;
+    readonly signatureAlgorithm: CoseAlgorithm;
+    readonly signatureValue: Uint8Array;
+    readonly basicConstraints: BasicConstraints | null;
+    readonly keyUsage: readonly boolean[] | null;
+    readonly extendedKeyUsage: readonly string[] | null;
+    readonly certificatePolicies: readonly string[] | null;
+    readonly subjectAltNames: readonly GeneralName[];
+    readonly hasSubjectAltName: boolean;
+    readonly nameConstraints: NameConstraints | null;
+    readonly unsupportedExtensions: readonly string[];
+    readonly criticalExtensions: readonly string[];
+    private constructor();
+    static parse(der: Uint8Array): X509Certificate;
+    isValidAt(at: Date): Verification;
+    allows(usage: number): boolean;
+    get isCertificateAuthority(): boolean;
+    verifySignedBy(issuer: X509Certificate): Verification;
+    thumbprint(hash?: DigestAlgorithm): Uint8Array;
+    equals(other: X509Certificate): boolean;
+    toString(): string;
+}
+
+export X509Name
+export declare class X509Name {
+    readonly attributes: readonly NameAttribute[];
+    readonly encoded: Uint8Array;
+    constructor(attributes: readonly NameAttribute[], encoded: Uint8Array, rdns?: readonly (readonly string[])[]);
+    static parse(node: Asn1Node, what: string): X509Name;
+    equivalentTo(other: X509Name): boolean;
+    isWithin(base: X509Name): boolean;
+    toString(): string;
+}
+
+export aesGcmDecrypt
+export declare function aesGcmDecrypt(key: Uint8Array, nonce: Uint8Array, ciphertext: Uint8Array, additionalData: Uint8Array): Uint8Array | null;
+
+export aesGcmEncrypt
+export declare function aesGcmEncrypt(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, additionalData: Uint8Array): Uint8Array;
+
+export aesKeyUnwrap
+export declare function aesKeyUnwrap(keyEncryptionKey: Uint8Array, wrapped: Uint8Array): Uint8Array | null;
+
+export aesKeyWrap
+export declare function aesKeyWrap(keyEncryptionKey: Uint8Array, contentKey: Uint8Array): Uint8Array;
+
+export algorithmById
+export declare function algorithmById(id: number): CoseAlgorithm | null;
+
+export algorithmByName
+export declare function algorithmByName(name: string): CoseAlgorithm | null;
+
+export algorithmFromCbor
+export declare function algorithmFromCbor(value: CborValue): CoseAlgorithm;
+
+export algorithmToCbor
+algorithmToCbor: (value: CoseAlgorithm) => CborValue
+
+export bytesEqual
+export declare function bytesEqual(left: Uint8Array, right: Uint8Array): boolean;
+
+export canonicalizePayload
+export declare function canonicalizePayload(payload: Uint8Array): Uint8Array;
+
+export cbor
+from @vanaheimr/metrological-cbor: cbor
+
+export chachaPolyDecrypt
+export declare function chachaPolyDecrypt(key: Uint8Array, nonce: Uint8Array, ciphertext: Uint8Array, additionalData: Uint8Array): Uint8Array | null;
+
+export chachaPolyEncrypt
+export declare function chachaPolyEncrypt(key: Uint8Array, nonce: Uint8Array, plaintext: Uint8Array, additionalData: Uint8Array): Uint8Array;
+
+export compositeByName
+export declare function compositeByName(nameOrObjectIdentifier: string): CompositeParameters | null;
+
+export compositeMessageRepresentative
+export declare function compositeMessageRepresentative(name: string, message: Uint8Array, context?: Uint8Array): Uint8Array;
+
+export compositePublicKeyFor
+export declare function compositePublicKeyFor(name: string, privateKey: Uint8Array): Uint8Array;
+
+export compositeSign
+export declare function compositeSign(name: string, message: Uint8Array, privateKey: Uint8Array, context?: Uint8Array): Uint8Array;
+
+export compositeVerify
+export declare function compositeVerify(name: string, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array, context?: Uint8Array): boolean;
+
+export contentsOf
+contentsOf: (node: Asn1Node, what: string) => DerReader
+
+export contextTag
+contextTag: (number: number) => number
+
+export curveById
+export declare function curveById(id: number): CoseCurve | null;
+
+export curveByName
+export declare function curveByName(name: string): CoseCurve | null;
+
+export curveByOid
+curveByOid: (oid: string) => CoseCurve | null
+
+export decompressY
+export declare function decompressY(curve: CoseCurve, x: Uint8Array, oddY: boolean): Uint8Array;
+
+export derBitString
+export declare function derBitString(node: Asn1Node, what: string): Uint8Array;
+
+export derBitStringRaw
+export declare function derBitStringRaw(node: Asn1Node, what: string): {
+    unusedBits: number;
+    bytes: Uint8Array;
+};
+
+export derBoolean
+export declare function derBoolean(node: Asn1Node, what: string): boolean;
+
+export derInteger
+export declare function derInteger(node: Asn1Node, what: string): bigint;
+
+export derObjectIdentifier
+export declare function derObjectIdentifier(node: Asn1Node, what: string): string;
+
+export derString
+export declare function derString(node: Asn1Node, what: string): string;
+
+export derTime
+export declare function derTime(node: Asn1Node, what: string): Date;
+
+export digest
+digest: (algorithm: DigestAlgorithm, data: Uint8Array) => Uint8Array
+
+export ecdhSharedSecret
+export declare function ecdhSharedSecret(curve: CoseCurve, privateKey: Uint8Array, publicKey: Uint8Array): Uint8Array;
+
+export eddsaPublicKeyFor
+export declare function eddsaPublicKeyFor(curve: CoseCurve, privateKey: Uint8Array): Uint8Array;
+
+export eddsaSign
+export declare function eddsaSign(curve: CoseCurve, message: Uint8Array, privateKey: Uint8Array): Uint8Array;
+
+export eddsaSignatureSize
+export declare function eddsaSignatureSize(curve: CoseCurve): number;
+
+export eddsaVerify
+export declare function eddsaVerify(curve: CoseCurve, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean;
+
+export encStructure
+export declare function encStructure(context: string, protectedHeaderBytes: Uint8Array, externalAad?: Uint8Array | null): Uint8Array;
+
+export headerLabelName
+export declare function headerLabelName(value: CborValue): string;
+
+export hkdfDerive
+export declare function hkdfDerive(hash: DigestAlgorithm, secret: Uint8Array, context: Uint8Array, length: number, salt?: Uint8Array | null): Uint8Array;
+
+export hmac
+hmac: (hash: DigestAlgorithm, key: Uint8Array, message: Uint8Array) => Uint8Array
+
+export isCanonicalPayload
+export declare function isCanonicalPayload(payload: Uint8Array): boolean;
+
+export isEcdhCurve
+export declare function isEcdhCurve(curve: CoseCurve): boolean;
+
+export isEddsaCurve
+isEddsaCurve: (curve: CoseCurve) => boolean
+
+export isImplemented
+isImplemented: (curve: CoseCurve) => boolean
+
+export isMldsaParameterSet
+isMldsaParameterSet: (parameterSet: string) => parameterSet is MldsaParameterSet
+
+export isOnCurve
+export declare function isOnCurve(curve: CoseCurve, uncompressed: Uint8Array): boolean;
+
+export isUnderstood
+export declare function isUnderstood(value: CborValue): boolean;
+
+export kdfContext
+export declare function kdfContext(parts: KdfContextParts): Uint8Array;
+
+export keyWrapAlgorithmFor
+export declare function keyWrapAlgorithmFor(keySize: number): CoseAlgorithm;
+
+export label
+label: (value: number) => CborValue
+
+export macTag
+export declare function macTag(hash: DigestAlgorithm, tagSize: number, key: Uint8Array, message: Uint8Array): Uint8Array;
+
+export macWith
+export declare function macWith(value: CoseAlgorithm, toBeMaced: Uint8Array, key: Uint8Array): Uint8Array;
+
+export mldsaPublicKeyFor
+export declare function mldsaPublicKeyFor(parameterSet: string, seed: Uint8Array): Uint8Array;
+
+export mldsaSign
+export declare function mldsaSign(parameterSet: string, message: Uint8Array, seed: Uint8Array): Uint8Array;
+
+export mldsaVerify
+export declare function mldsaVerify(parameterSet: string, signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean;
+
+export montgomeryPublicKeyFor
+export declare function montgomeryPublicKeyFor(curve: CoseCurve, privateKey: Uint8Array): Uint8Array;
+
+export notDecrypted
+notDecrypted: (reason: string) => Extract<Decryption, {
+    decrypted: false;
+}>
+
+export notVerified
+notVerified: (reason: string) => NotVerified
+
+export oidOfCurve
+export declare function oidOfCurve(curve: CoseCurve): string | null;
+
+export publicKeyFor
+export declare function publicKeyFor(curve: CoseCurve, privateKey: Uint8Array): Uint8Array;
+
+export resolveCurve
+export declare function resolveCurve(value: CoseAlgorithm, keyCurve: CoseCurve | null): CoseCurve;
+
+export rsaSign
+export declare function rsaSign(hash: DigestAlgorithm, scheme: RsaScheme, key: RsaPrivateKey, message: Uint8Array, salt?: Uint8Array | null): Uint8Array;
+
+export rsaVerify
+export declare function rsaVerify(hash: DigestAlgorithm, scheme: RsaScheme, key: RsaPublicKey, message: Uint8Array, signature: Uint8Array): boolean;
+
+export sameAlgorithm
+sameAlgorithm: (left: CoseAlgorithm, right: CoseAlgorithm) => boolean
+
+export sameLabel
+export declare function sameLabel(left: CborValue, right: CborValue): boolean;
+
+export signWith
+export declare function signWith(value: CoseAlgorithm, keyCurve: CoseCurve | null, toBeSigned: Uint8Array, privateKey: Uint8Array | RsaPrivateKey, salt?: Uint8Array | null): Uint8Array;
+
+export signatureAlgorithmByOid
+signatureAlgorithmByOid: (oid: string) => CoseAlgorithm | null
+
+export tagsEqual
+export declare function tagsEqual(left: Uint8Array, right: Uint8Array): boolean;
+
+export verifyCriticalHeaderParameters
+export declare function verifyCriticalHeaderParameters(protectedHeader: CoseHeaders, unprotectedHeader: CoseHeaders, alsoUnderstood?: readonly CborValue[]): Verification;
+
+export verifyInitializationVectors
+export declare function verifyInitializationVectors(protectedHeader: CoseHeaders, unprotectedHeader: CoseHeaders): Verification;
+
+export verifyMacWith
+export declare function verifyMacWith(value: CoseAlgorithm, toBeMaced: Uint8Array, tag: Uint8Array, key: Uint8Array): boolean;
+
+export verifyWith
+export declare function verifyWith(value: CoseAlgorithm, keyCurve: CoseCurve | null, toBeSigned: Uint8Array, signature: Uint8Array, publicKey: Uint8Array | RsaPublicKey): boolean;
+
+type AgreedRecipient
+export interface AgreedRecipient {
+    readonly recipient: CoseRecipient;
+    readonly contentKey: CoseKey;
+}
+
+type AlgorithmFamily
+export type AlgorithmFamily = 'ecdsa' | 'eddsa' | 'mldsa' | 'composite' | 'rsapss' | 'rsapkcs1' | 'hmac' | 'aesgcm' | 'chacha20poly1305' | 'keywrap' | 'direct' | 'ecdh-direct' | 'ecdh-keywrap' | 'none';
+
+type Asn1Node
+export interface Asn1Node {
+    readonly tag: number;
+    readonly content: Uint8Array;
+    readonly encoded: Uint8Array;
+}
+
+type BasicConstraints
+export interface BasicConstraints {
+    readonly certificateAuthority: boolean;
+    readonly pathLength: number | null;
+}
+
+type CborEntry
+export type CborEntry = readonly [
+    CborValue,
+    CborValue
+];
+
+type CborValue
+from @vanaheimr/metrological-cbor: CborValue
+
+type CertificateChainVerification
+export type CertificateChainVerification = {
+    readonly verified: true;
+    readonly signer: X509Certificate;
+} | NotVerified;
+
+type CertificateChainVerifyOptions
+export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions;
+
+type ChainValidationOptions
+export interface ChainValidationOptions {
+    readonly at?: Date;
+    readonly requiredExtendedKeyUsage?: string;
+    readonly requiredCertificatePolicy?: string;
+    readonly checkRevocation?: (certificate: X509Certificate, issuer: X509Certificate, at: Date) => 'good' | 'revoked' | 'unknown';
+}
+
+type CompositeParameters
+export interface CompositeParameters {
+    readonly name: string;
+    readonly label: string;
+    readonly objectIdentifier: string;
+    readonly mldsa: MldsaParameterSet;
+    readonly mldsaPublicKeySize: number;
+    readonly mldsaSignatureSize: number;
+    readonly publicKeySize: number;
+    readonly privateKeySize: number;
+    readonly signatureSize: number;
+}
+
+type CoseAlgorithm
+export interface CoseAlgorithm {
+    readonly id: number;
+    readonly name: string;
+    readonly description: string;
+    readonly family: AlgorithmFamily;
+    readonly hash: DigestAlgorithm | null;
+    readonly curve: CoseCurve | null;
+    readonly parameterSet: string | null;
+    readonly tagSize: number | null;
+    readonly keySize: number | null;
+    readonly signing: boolean;
+    readonly deprecated: boolean;
+}
+
+type CoseCurve
+export interface CoseCurve {
+    readonly id: number;
+    readonly name: string;
+    readonly keyType: number;
+    readonly fieldSize: number | null;
+    readonly orderSize: number | null;
+}
+
+type CoseKeyParts
+export interface CoseKeyParts {
+    readonly keyIdentifier?: Uint8Array | null;
+    readonly algorithm?: CoseAlgorithm | null;
+    readonly keyOperations?: readonly CoseKeyOperation[];
+}
+
+type CoseParseLimits
+export interface CoseParseLimits {
+    readonly maxMessageBytes?: number;
+    readonly maxStringBytes?: number;
+    readonly maxDepth?: number;
+    readonly maxItems?: number;
+    readonly maxSignatures?: number;
+    readonly maxRecipients?: number;
+    readonly maxRecipientDepth?: number;
+}
+
+type DecryptOptions
+export interface DecryptOptions {
+    readonly externalAad?: Uint8Array | null;
+    readonly detachedCiphertext?: Uint8Array | null;
+    readonly expectedAlgorithm?: CoseAlgorithm | null;
+    readonly alsoUnderstood?: readonly CborValue[];
+    readonly recipientCertificate?: X509Certificate | null;
+}
+
+type Decryption
+export type Decryption = {
+    readonly decrypted: true;
+    readonly plaintext: Uint8Array;
+} | {
+    readonly decrypted: false;
+    readonly reason: string;
+};
+
+type DigestAlgorithm
+export type DigestAlgorithm = 'sha256' | 'sha384' | 'sha512';
+
+type EcdhRecipientOptions
+export interface EcdhRecipientOptions extends RecipientOptions {
+    readonly salt?: Uint8Array | null;
+    readonly partyU?: PartyInfo;
+    readonly partyV?: PartyInfo;
+    readonly certificateThumbprint?: CoseCertificateHash | null;
+}
+
+type EncryptOptions
+export interface EncryptOptions {
+    readonly iv: Uint8Array;
+    readonly keyIdentifier?: Uint8Array | null;
+    readonly externalAad?: Uint8Array | null;
+    readonly detachPayload?: boolean;
+    readonly tagged?: boolean;
+}
+
+type GeneralName
+export type GeneralName = {
+    readonly kind: 'dns' | 'email' | 'uri';
+    readonly value: string;
+} | {
+    readonly kind: 'ip';
+    readonly value: Uint8Array;
+} | {
+    readonly kind: 'directory';
+    readonly value: X509Name;
+};
+
+type KdfContextParts
+export interface KdfContextParts {
+    readonly algorithmId: number;
+    readonly keyLength: number;
+    readonly protectedBytes: Uint8Array;
+    readonly partyU?: PartyInfo;
+    readonly partyV?: PartyInfo;
+}
+
+type Mac0Options
+export interface Mac0Options {
+    readonly keyIdentifier?: Uint8Array | null;
+    readonly externalAad?: Uint8Array | null;
+    readonly detachPayload?: boolean;
+    readonly canonicalizePayload?: boolean;
+    readonly tagged?: boolean;
+}
+
+type Mac0VerifyOptions
+export interface Mac0VerifyOptions {
+    readonly externalAad?: Uint8Array | null;
+    readonly detachedPayload?: Uint8Array | null;
+    readonly expectedAlgorithm?: CoseAlgorithm | null;
+    readonly alsoUnderstood?: readonly CborValue[];
+}
+
+type MacOptions
+export interface MacOptions {
+    readonly externalAad?: Uint8Array | null;
+    readonly detachPayload?: boolean;
+    readonly canonicalizePayload?: boolean;
+    readonly tagged?: boolean;
+}
+
+type MacVerifyOptions
+export interface MacVerifyOptions {
+    readonly externalAad?: Uint8Array | null;
+    readonly detachedPayload?: Uint8Array | null;
+    readonly expectedAlgorithm?: CoseAlgorithm | null;
+    readonly alsoUnderstood?: readonly CborValue[];
+    readonly recipientCertificate?: X509Certificate | null;
+}
+
+type MldsaParameterSet
+export type MldsaParameterSet = typeof MLDSA_PARAMETER_SETS[number];
+
+type MultiVerifyOptions
+export interface MultiVerifyOptions extends VerifyOptions {
+    readonly maxVerificationPairs?: number;
+    readonly externalAadForSignature?: (signature: CoseSignature, index: number) => Uint8Array | null;
+}
+
+type NameAttribute
+export interface NameAttribute {
+    readonly oid: string;
+    readonly value: string;
+}
+
+type NameConstraints
+export interface NameConstraints {
+    readonly permitted: readonly GeneralName[];
+    readonly excluded: readonly GeneralName[];
+}
+
+type NotVerified
+export type NotVerified = Extract<Verification, {
+    verified: false;
+}>;
+
+type PartyInfo
+export interface PartyInfo {
+    readonly identity?: Uint8Array | null;
+    readonly nonce?: Uint8Array | number | null;
+    readonly other?: Uint8Array | null;
+}
+
+type RecipientOptions
+export interface RecipientOptions {
+    readonly keyIdentifier?: Uint8Array | null;
+    readonly recipients?: readonly CoseRecipient[];
+}
+
+type RsaOtherPrime
+export interface RsaOtherPrime {
+    readonly r: Uint8Array;
+    readonly d: Uint8Array;
+    readonly t: Uint8Array;
+}
+
+type RsaPrivateKey
+export interface RsaPrivateKey extends RsaPublicKey {
+    readonly d: Uint8Array;
+    readonly p: Uint8Array;
+    readonly q: Uint8Array;
+    readonly dP: Uint8Array;
+    readonly dQ: Uint8Array;
+    readonly qInv: Uint8Array;
+    readonly other?: readonly RsaOtherPrime[];
+}
+
+type RsaPublicKey
+export interface RsaPublicKey {
+    readonly n: Uint8Array;
+    readonly e: Uint8Array;
+}
+
+type RsaScheme
+export type RsaScheme = 'pss' | 'pkcs1';
+
+type Sign1Options
+export interface Sign1Options {
+    readonly keyIdentifier?: Uint8Array | null;
+    readonly externalAad?: Uint8Array | null;
+    readonly detachPayload?: boolean;
+    readonly tagged?: boolean;
+    readonly canonicalizePayload?: boolean;
+    readonly salt?: Uint8Array | null;
+}
+
+type SignatureVerification
+export interface SignatureVerification {
+    readonly signatureIndex: number;
+    readonly results: readonly (Verification & {
+        readonly keyIndex: number;
+    })[];
+}
+
+type Verification
+export type Verification = {
+    readonly verified: true;
+} | {
+    readonly verified: false;
+    readonly reason: string;
+};
+
+type VerifyOptions
+export interface VerifyOptions {
+    readonly externalAad?: Uint8Array | null;
+    readonly detachedPayload?: Uint8Array | null;
+    readonly expectedAlgorithm?: CoseAlgorithm | null;
+    readonly alsoUnderstood?: readonly CborValue[];
+}

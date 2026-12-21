@@ -7,7 +7,7 @@
 /**
  * The worked signed record of the specification, end to end.
  *
- * These bytes were produced by the C# reference implementation and published
+ * The C# code now in COSE.NET produced these bytes. They were published
  * in `MetrologicalCBOR/tag-44252-signed-example.md`: one charging transaction,
  * two meter readings with their GUM uncertainties signed by the meter, bundled
  * and signed by the charging station, countersigned by the operator. This

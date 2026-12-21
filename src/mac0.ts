@@ -146,9 +146,8 @@ export class CoseMac0 {
     public readonly tag:                   Uint8Array;
 
     /**
-     * Whether this message is wrapped within CBOR tag 17. The tag is not
-     * covered by the authentication tag, but it is preserved so that a parsed
-     * message re-encodes to the very same bytes.
+     * Whether the message carries CBOR tag 17. Serialization preserves tag
+     * presence and uses its shortest encoding. The MAC does not cover this tag.
      */
     public readonly isTagged:              boolean;
 

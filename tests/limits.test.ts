@@ -44,6 +44,58 @@ describe('per-message resource limits', () => {
         }
     });
 
+    // Shared COSE_Sign1 inputs in COSE.NET, COSE.PY and COSE.RS. Test both
+    // wire forms and the values after an independent decode has joined chunks.
+    it.each([
+        ['byte string', '8440a0440102030440'],
+        ['chunked byte string', '8440a05f420102420304ff40'],
+        ['UTF-8 map value', '8440a1182a64f09f8c8d4040'],
+        ['UTF-8 map key', '8440a164f09f8c8d004040'],
+        ['chunked UTF-8', '8440a1182a7f62c3a962c3a9ff4040'],
+        ['separate strings', '8440a1182a82440102030444050607084040'],
+    ])('enforces the shared four-byte boundary for %s', (_, hex) => {
+        const bytes = cbor.hexToBytes(hex);
+        for (const input of [bytes, cbor.decode(bytes, { strict: false })]) {
+            expect(CoseSign1.parse(input, { maxStringBytes: 4 })).toBeInstanceOf(CoseSign1);
+            expect(() => CoseSign1.parse(input, { maxStringBytes: 3 })).toThrow(CoseError);
+        }
+    });
+
+    it.each([
+        [cbor.bytes(new Uint8Array(10)), 10],
+        [cbor.text('Aé€🌍'), 10],
+    ] as const)('counts string bytes, including UTF-8, in both representations (%s)', (item, size) => {
+        const value = cbor.array([empty, cbor.map([[cbor.int(42), item]]), empty, empty]);
+        for (const input of [value, cbor.encode(value)]) {
+            expect(CoseSign1.parse(input, { maxStringBytes: size })).toBeInstanceOf(CoseSign1);
+            expect(() => CoseSign1.parse(input, { maxStringBytes: size - 1 })).toThrow(CoseError);
+        }
+    });
+
+    it('lets callers opt into a larger attached payload on either path', () => {
+        const size = DEFAULT_COSE_LIMITS.maxStringBytes + 1;
+        const message = CoseSign1.sign(new Uint8Array(size), KEY_11, { canonicalizePayload: false });
+        for (const input of [message.toCbor(), message.toBytes()]) {
+            expect(() => CoseSign1.parse(input)).toThrow(CoseError);
+            const parsed = CoseSign1.parse(input, { maxStringBytes: size });
+            expect(parsed.payload?.length).toBe(size);
+            expect(parsed.verify(KEY_11.publicKey()).verified).toBe(true);
+        }
+    });
+
+    it('permits empty strings at zero and checks text map keys too', () => {
+        for (const key of ['', 'é']) {
+            const value = cbor.array([empty, cbor.map([[cbor.text(key), empty]]), empty, empty]);
+            for (const input of [value, cbor.encode(value)]) {
+                const parse = () => CoseSign1.parse(input, { maxStringBytes: 0 });
+                if (key === '')
+                    expect(parse).not.toThrow();
+                else
+                    expect(parse).toThrow(CoseError);
+            }
+        }
+    });
+
     it('rejects deeply nested pre-decoded input before copying or re-encoding', () => {
         let nested: CborValue = empty;
         for (let i = 0; i < 1000; i++)

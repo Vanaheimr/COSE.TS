@@ -1040,7 +1040,7 @@ function publicKeyOf(algorithm: { oid: string; parameters: Asn1Node | null }, bi
  * The width is not checked here. RFC 8230 Section 6.1's 2048 bits is a
  * property of the keys the COSE algorithms accept rather than of the
  * certificate, and the one place that refuses a narrower one is the
- * verification itself — where Styx refuses it too, so that a narrow key is a
+ * verification itself — where COSE.NET refuses it too, so that a narrow key is a
  * failed signature on both sides rather than an unreadable certificate on one.
  */
 function rsaPublicKey(bits:      Uint8Array,

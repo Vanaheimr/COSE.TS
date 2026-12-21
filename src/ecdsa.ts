@@ -144,8 +144,8 @@ export const digest = (algorithm: DigestAlgorithm, data: Uint8Array): Uint8Array
  * to its low form by default, and COSE does not: RFC 6979 publishes the
  * un-normalized values, and so does every implementation that follows it. With
  * normalization on, this library would produce signatures that verify
- * everywhere and are nevertheless *different bytes* from the ones the C#
- * reference implementation produces for the same key and the same message —
+ * everywhere and are nevertheless *different bytes* from the ones COSE.NET
+ * produces in deterministic mode for the same key and the same message —
  * which would quietly destroy the one property that makes a deterministic
  * signature worth having.
  */

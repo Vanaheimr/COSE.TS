@@ -94,7 +94,7 @@ export function eddsaSign(curve:      CoseCurve,
  * canonical, y below p, and a public key of small order is refused. The
  * Ed25519 of `@noble/curves` checks by the more lenient rules of ZIP-215
  * unless told otherwise, and under those the neutral element written as
- * y = p + 1, with R the same and S zero, verifies for every message. Styx
+ * y = p + 1, with R the same and S zero, verifies for every message. COSE.NET
  * checks as RFC 8032 says, and two implementations that disagree about which
  * signatures are valid have no business being compared byte for byte.
  */

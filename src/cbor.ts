@@ -45,8 +45,8 @@ export type CborEntry = readonly [CborValue, CborValue];
 
 
 /**
- * Encoder options for reproducing foreign bytes: no sorting, no float
- * re-widening. What was read is what is written.
+ * Preserve map order and float widths. Outer CBOR heads may still be
+ * shortened on output. Protected headers are carried as opaque bytes.
  */
 export const PRESERVE = Object.freeze({ mapKeys: 'preserve', floats: 'preserve' } as const);
 
@@ -76,6 +76,16 @@ export const encode = (value: CborValue, options: typeof PRESERVE | typeof DETER
     withCodecErrors(() => cbor.encode(value, options));
 
 
+interface DecodeLimits {
+    readonly maxDepth: number;
+    readonly maxItems: number;
+    readonly maxStringBytes: number;
+}
+
+export const DEFAULT_DECODE_LIMITS: DecodeLimits = Object.freeze({
+    maxDepth: 64, maxItems: 65_536, maxStringBytes: 16 * 1024 * 1024,
+});
+
 /**
  * Decode the bytes of a COSE message.
  *
@@ -85,7 +95,7 @@ export const encode = (value: CborValue, options: typeof PRESERVE | typeof DETER
  * COSE — and would refuse them *after* the signature over the protected part
  * would have verified.
  */
-export const decode = (data: Uint8Array, limits = { maxDepth: 64, maxItems: 65_536 }): CborValue =>
+export const decode = (data: Uint8Array, limits: DecodeLimits = DEFAULT_DECODE_LIMITS): CborValue =>
     withCodecErrors(() => cbor.decode(data, { strict: false, limits }));
 
 

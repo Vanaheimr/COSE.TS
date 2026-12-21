@@ -6,8 +6,8 @@ name: Nightly
 # request installs from the lock file. This job installs them without one, so
 # a release cut yesterday breaks these tests overnight rather than at the
 # next lock file bump. Drift in the codec's *unreleased* master is the
-# cross-signing conformance suite's to catch: that repository builds both
-# implementations from source, which is its job and no longer this one's.
+# cross-signing conformance suite's to catch: it builds COSE.NET, COSE.TS, COSE.PY
+# and COSE.RS with their codecs from source.
 #
 # Two things worth knowing about scheduled workflows: they only ever run on the
 # default branch, and GitHub disables them after 60 days without any repository
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: ['22', '24', '26', 'latest']
+        node: ['24', '26', 'latest']
 
     steps:
 
@@ -66,7 +66,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
 
       - run: npm ci
@@ -91,7 +91,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
 
       - run: npm ci
@@ -113,7 +113,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
 
       - run: npm ci

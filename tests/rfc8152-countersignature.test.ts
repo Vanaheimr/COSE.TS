@@ -16,7 +16,7 @@
  * The working group publishes the structure each countersigner signed as
  * well, so the Sig_structure is checked byte for byte, and the EdDSA
  * countersignature, being deterministic, verifies only if it was computed over
- * exactly those bytes. Styx is held to the same two examples.
+ * exactly those bytes. COSE.NET is held to the same two examples.
  */
 
 import { describe, expect, it }              from 'vitest';

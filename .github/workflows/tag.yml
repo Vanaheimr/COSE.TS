@@ -24,26 +24,20 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
           cache: npm
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Check that the tag matches the package version
-        run: |
-          TAG="${GITHUB_REF_NAME#v}"
-          PKG=$(node -p "require('./package.json').version")
-          if [ "$TAG" != "$PKG" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match package version $PKG" >&2
-            exit 1
-          fi
+      - name: Match tag, manifest, lockfile and latest changelog entry
+        run: npm run check:release -- "$GITHUB_REF_NAME"
 
       - name: Verify
         run: npm run verify
 
-      - name: Rehearse the tarball
-        run: npm pack --dry-run
+      - name: Install and test the release tarball
+        run: npm run test:package
 
       - name: Say what is left to do
         run: |

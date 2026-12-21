@@ -23,7 +23,7 @@
  * way, survives with it and breaks without it.
  *
  * The record below is the `sign1-non-canonical-payload` vector of the
- * conformance suite, where Styx signs the very same bytes and has to arrive
+ * conformance suite, where COSE.NET signs the very same bytes and has to arrive
  * at the very same message.
  */
 

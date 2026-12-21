@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { decode, encode, type CborValue } from './cbor.ts';
+import { decode, DEFAULT_DECODE_LIMITS, encode, type CborValue } from './cbor.ts';
 import { CoseError } from './errors.ts';
 import { rememberDecodedBody } from './snapshot.ts';
 
 /** Per-call budgets for a single encoded COSE item. Zero disallows the corresponding resource. */
 export interface CoseParseLimits {
     readonly maxMessageBytes?: number;
+    /** Largest individual byte string or UTF-8 text string in the outer CBOR item. */
+    readonly maxStringBytes?: number;
     readonly maxDepth?: number;
     readonly maxItems?: number;
     readonly maxSignatures?: number;
@@ -20,8 +22,7 @@ export interface CoseParseLimits {
 
 export const DEFAULT_COSE_LIMITS: Required<CoseParseLimits> = Object.freeze({
     maxMessageBytes: 32 * 1024 * 1024,
-    maxDepth: 64,
-    maxItems: 65_536,
+    ...DEFAULT_DECODE_LIMITS,
     maxSignatures: 64,
     maxRecipients: 128,
     maxRecipientDepth: 8,
@@ -54,7 +55,8 @@ export function readCose(input: Uint8Array | CborValue, limits: Required<CosePar
         // The codec slices its input. Use a plain view even for Node Buffers,
         // whose own slice would keep the caller's backing buffer alive.
         const view = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-        const value = decode(view, { maxDepth: limits.maxDepth, maxItems: limits.maxItems });
+        const { maxDepth, maxItems, maxStringBytes } = limits;
+        const value = decode(view, { maxDepth, maxItems, maxStringBytes });
         rememberDecodedBody(value, view);
         return value;
     }
@@ -65,8 +67,22 @@ export function readCose(input: Uint8Array | CborValue, limits: Required<CosePar
         checkLimit(depth, limits.maxDepth, 'nesting depth');
         checkLimit(++count, limits.maxItems, 'item count');
         minimumBytes += 1;
-        if (item.type === 'bytes' || item.type === 'text')
-            minimumBytes += item.value.length;
+        if (item.type === 'bytes' || item.type === 'text') {
+            // UTF-16 length is a lower bound. Refuse oversized values before
+            // allocating anything, then count UTF-8 without a second buffer.
+            let size = item.value.length;
+            checkLimit(size, limits.maxStringBytes, 'string size');
+            checkLimit(minimumBytes + size, limits.maxMessageBytes, 'message size');
+            if (item.type === 'text') {
+                size = 0;
+                for (const character of item.value) {
+                    const code = character.codePointAt(0)!;
+                    size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+                }
+                checkLimit(size, limits.maxStringBytes, 'string size');
+            }
+            minimumBytes += size;
+        }
         checkLimit(minimumBytes, limits.maxMessageBytes, 'message size');
         if (item.type === 'array') {
             for (const child of item.items)

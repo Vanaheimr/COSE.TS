@@ -21,7 +21,7 @@
  * FIPS 204. A fixed PSS salt is not the hazard a repeated ECDSA nonce is — it
  * reveals nothing about the key, two signatures over one message merely become
  * equal, and no verifier can tell the difference, because the salt is read out
- * of the signature rather than checked against anything. Styx does the same
+ * of the signature rather than checked against anything. COSE.NET does the same
  * when it is asked for deterministic output, which is what lets two
  * implementations be compared byte for byte at all.
  *

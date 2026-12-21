@@ -22,12 +22,12 @@ jobs:
       fail-fast: false
       matrix:
         os:   [ubuntu-latest]
-        node: ['22', '24', '26']
+        node: ['24', '26']
         include:
           - os:   windows-latest
-            node: '22'
+            node: '24'
           - os:   macos-latest
-            node: '22'
+            node: '24'
 
     steps:
 
@@ -81,13 +81,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: Install and test the packed package in a fresh project
+        run: npm run test:package
       - name: Check paired performance budgets
         run: npm run test:perf
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
-      # Only the built library and its runtime dependencies need to support
-      # the oldest Node version. tsup and Vitest require newer versions.
+      # tsup needs Node 24.11+ to build. Test the package on the exact runtime floor.
       - uses: actions/setup-node@v7
         with:
-          node-version: '20.19.0'
-      - run: node scripts/runtime-smoke.mjs
+          node-version: '24.0.0'
+      - run: node scripts/runtime-smoke.mjs --minimum
