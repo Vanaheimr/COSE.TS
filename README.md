@@ -914,6 +914,8 @@ The cross-signing badge tracks
 [MCBORConformanceTests](https://github.com/Vanaheimr/MCBORConformanceTests).
 The suite passes messages between COSE.NET, COSE.TS, COSE.PY and COSE.RS
 to check interoperability across C#, TypeScript, Python and Rust.
+The [generated COSE feature matrix](https://github.com/Vanaheimr/MCBORConformanceTests/blob/master/docs/cose-features.md)
+shows which message types, algorithms and resource limits the suite tests in each library.
 
 ## A note on German calibration law
 

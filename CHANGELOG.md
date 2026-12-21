@@ -43,6 +43,8 @@ refer to the original repository's history.
 
 ### Development
 
+- Linked the generated cross-language feature matrix. The conformance suite
+  now checks `maxVerificationPairs` on messages from all four implementations.
 - Added six COSE_Sign1 test vectors shared with COSE.NET, COSE.PY and
   COSE.RS to check string limits on encoded and pre-decoded input.
 - Split key decoding into common labels and curve, symmetric, RSA and AKP
