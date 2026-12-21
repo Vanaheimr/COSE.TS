@@ -7,6 +7,9 @@ with encoded bytes or a decoded CBOR value. Parsing alone establishes no trust.
 
 [Message layout](#message-layout) · [Code dependencies](#code-dependencies) · [Authenticated bytes](#authenticated-bytes) · [Charging transaction](#charging-transaction)
 
+For dependencies across .NET, TypeScript, Python and Rust, see the
+[COSE and MetrologicalCBOR repository map](https://github.com/Vanaheimr/MCBORConformanceTests/blob/master/docs/architecture.md).
+
 ## Message layout
 
 All six CBOR arrays start with a protected header byte string and an

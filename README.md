@@ -67,12 +67,12 @@ ships as ESM only, so a CommonJS build would promise a compatibility its own
 imports cannot honour. Supported Node.js versions can load the same ESM
 bundle with `require()`.
 
-[`src/cbor.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/cbor.ts) is the only module that knows where the codec
-comes from, and it names
-[`@vanaheimr/metrological-cbor`](https://www.npmjs.com/package/@vanaheimr/metrological-cbor)
-— an ordinary dependency, pinned by the lock file like everything else. The
-cross-signing conformance suite builds the COSE implementations and their
-codecs from source in its own checkout.
+[`src/cbor.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/cbor.ts)
+imports [`@vanaheimr/metrological-cbor`](https://www.npmjs.com/package/@vanaheimr/metrological-cbor)
+from npm. The conformance suite runs COSE.TS from source with that installed
+package and tests the MetrologicalCBOR.TS checkout separately for measurements.
+The [repository dependency map](https://github.com/Vanaheimr/MCBORConformanceTests/blob/master/docs/architecture.md)
+shows which revisions the four language runners and the validator use.
 
 ## What is implemented
 

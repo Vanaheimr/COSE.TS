@@ -14,14 +14,9 @@
  * in one place — and it means where the codec comes from is one line rather
  * than a hundred imports.
  *
- * That line names the published `@vanaheimr/metrological-cbor`, an ordinary
- * dependency pinned by the lock file. It was a sibling checkout until the
- * codec's first release; the one arrangement that still builds both sides
- * from source is the cross-signing conformance suite, whose job is exactly
- * that — what it signs has to be what the codec produces *today* — and which
- * has its own repository and its own checkout layout for it. Here, drift
- * arrives the way it does for every consumer: as a release, which the nightly
- * installs the day it appears.
+ * The conformance runner imports this module from source. Its measurement
+ * tests also import the MetrologicalCBOR.TS checkout directly. This module
+ * still resolves the published `@vanaheimr/metrological-cbor` through npm.
  *
  * The codec is the one from Metrological CBOR, which is a deterministic
  * encoder by default — and that default is wrong here. A COSE message is
