@@ -710,7 +710,7 @@ tighten per call.
 | `maxMessageBytes` | 32 MiB | Whole input before decoding, or the encoded size of a supplied CBOR value |
 | `maxStringBytes` | 16 MiB | Each byte string and each UTF-8 text string in the outer CBOR item, including map keys |
 | `maxDepth` | 64 | Outer CBOR nesting depth, with the root at zero. The hard ceiling is 64 |
-| `maxItems` | 65,536 | Data items in the outer CBOR tree, including map keys |
+| `maxItems` | 65,536 | Outer CBOR items including map keys and, on wire input, each indefinite string chunk |
 | `maxSignatures` | 64 | Signatures in Sign, or the Sign1 signature plus countersignatures under labels 7 and 11 |
 | `maxRecipients` | 128 | Total across all branches in Encrypt, Mac or a standalone recipient |
 | `maxRecipientDepth` | 8 | Recipient levels, counting the roots as level one |

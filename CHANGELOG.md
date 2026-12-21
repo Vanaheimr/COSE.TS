@@ -33,6 +33,8 @@ refer to the original repository's history.
 
 ### Fixed
 
+- Count each indefinite string chunk towards `maxItems` before decoding.
+  Decoded values contain only the joined string.
 - Pre-decoded CBOR values now respect the same per-string limit as wire input.
 - Payload canonicalization and detection propagate unexpected exceptions.
   Non-CBOR payloads still pass through unchanged and report as noncanonical.

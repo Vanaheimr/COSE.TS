@@ -22,6 +22,21 @@ const mac = cbor.array([empty, headers, empty, empty, recipients]);
 
 describe('per-message resource limits', () => {
 
+    it.each([
+        ['8440a05f420102420304ff40', 7, 5],
+        ['8440a1182a7f62c3a962c3a9ff4040', 9, 7],
+        ['9f40bf182a5f4040ffff4040ff', 9, 7],
+        ['8440a05b00000000000000045f7f00ff40', 5, 5],
+        ['8440a1182afb3ff00000000000004040', 7, 7],
+    ] as const)('counts wire heads and skips string contents in %s', (hex, wireItems, treeItems) => {
+        const wire = cbor.hexToBytes(hex);
+        const tree = cbor.decode(wire, { strict: false });
+        for (const [input, count] of [[wire, wireItems], [tree, treeItems]] as const) {
+            expect(CoseSign1.parse(input, { maxItems: count })).toBeInstanceOf(CoseSign1);
+            expect(() => CoseSign1.parse(input, { maxItems: count - 1 })).toThrow(/item count/u);
+        }
+    });
+
     for (const parser of [CoseSign, CoseSign1, CoseMac, CoseMac0, CoseEncrypt, CoseEncrypt0, CoseKey]) {
         it(`checks wire length before decoding in ${parser.name}`, () => {
             expect(() => parser.parse(Uint8Array.of(0xff), { maxMessageBytes: 0 })).toThrow(/message size/u);
