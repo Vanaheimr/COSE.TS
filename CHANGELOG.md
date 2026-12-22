@@ -13,6 +13,20 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-22
+
+This release fixes a denial of service in certificate chain verification.
+Update if you call `verifyWithCertificateChain` or
+`CoseCertificateChain.validate` on untrusted input. Earlier versions with
+these methods have no limit on the length of a chain.
+
+It is a minor for three reasons. The minimum Node.js version rises to 24.11.0.
+The codec moves to `@vanaheimr/metrological-cbor` 0.14.0, and because COSE
+re-exports `cbor` and `CborValue`, every codec minor is a COSE minor. And it
+adds API: certificate chains for each signer of a `CoseSign`, and limits on
+strings and certificate chains. Chains of more than 16 certificates and strings
+above 16 MiB are now refused unless the caller raises the limit.
+
 ### Added
 
 - Documented the six COSE message types, their dependencies and the
