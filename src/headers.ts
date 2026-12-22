@@ -192,7 +192,7 @@ export class CoseHeaders {
 
         const value = this.get(label(HeaderLabel.keyIdentifier));
 
-        return value !== null && value.type === 'bytes' ? value.value : null;
+        return value?.type === 'bytes' ? value.value : null;
 
     }
 
@@ -206,7 +206,7 @@ export class CoseHeaders {
 
         const value = this.get(label(HeaderLabel.critical));
 
-        return value !== null && value.type === 'array' ? value.items : null;
+        return value?.type === 'array' ? value.items : null;
 
     }
 

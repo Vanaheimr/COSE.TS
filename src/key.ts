@@ -720,19 +720,19 @@ export class CoseKey {
             // Without an algorithm the key is read as ML-DSA, whose private
             // key is the seed, as it always was; an algorithm key pair that
             // names none cannot sign anyway.
-            const expected = this.algorithm !== null && this.algorithm.family === 'composite'
+            const expected = this.algorithm?.family === 'composite'
                                  ? akpSizes(this.algorithm).privateKey
                                  : MLDSA_SEED_SIZE;
 
             if (this.priv.length !== expected)
-                throw new CoseError(this.algorithm !== null && this.algorithm.family === 'composite'
+                throw new CoseError(this.algorithm?.family === 'composite'
                                         ? privateKeyWidthError(this.algorithm, this.priv.length)
                                         : `The private key of an algorithm key pair is the seed and must be ${String(MLDSA_SEED_SIZE)} bytes long [RFC 9964], but was ${String(this.priv.length)} bytes long!`);
 
             // The two halves of a composite private key have to belong to the
             // public key beside it, if there is one: a composite whose halves
             // came from two keys would sign as neither.
-            if (this.algorithm !== null && this.algorithm.family === 'composite' && this.pub !== null &&
+            if (this.algorithm?.family === 'composite' && this.pub !== null &&
                 !bytesEqual(akpPublicKeyFor(this.algorithm, this.priv), this.pub))
                 throw new CoseError('The private key of this COSE key does not belong to its public key!');
 
@@ -936,5 +936,5 @@ export class CoseKey {
 /** Whether a key can have the empty public key_ops of ECDH. */
 function hasAgreementCurve(fields: CoseKeyFields): boolean {
     const curve = fields.curveId === null ? null : curveById(fields.curveId);
-    return curve !== null && fields.keyType === curve.keyType && isEcdhCurve(curve);
+    return fields.keyType === curve?.keyType && isEcdhCurve(curve);
 }

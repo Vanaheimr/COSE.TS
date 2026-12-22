@@ -21,7 +21,7 @@
  * certificate seeds are the Bouncy Castle corpus, damaged the same way.
  */
 
-import fc                        from 'fast-check';
+import * as fc                   from 'fast-check';
 
 
 import { CoseAlgorithms, CoseEncrypt, CoseEncrypt0, CoseError,
@@ -166,13 +166,13 @@ export const arbitraryBytes: fc.Arbitrary<Uint8Array> = fc.uint8Array({ maxLengt
  * other property is of the form "if it was accepted, then …", which holds
  * vacuously over a corpus that has stopped reaching the parser.
  */
-export function acceptanceRate(cases:  fc.Arbitrary<Uint8Array>,
-                               read:   (bytes: Uint8Array) => unknown,
-                               count = 1_000): number {
+export async function acceptanceRate(cases:  fc.Arbitrary<Uint8Array>,
+                                     read:   (bytes: Uint8Array) => unknown,
+                                     count = 1_000): Promise<number> {
 
     let accepted = 0;
 
-    for (const bytes of fc.sample(cases, count)) {
+    for (const bytes of await fc.sample(cases, { numRuns: count })) {
         try { read(bytes); accepted++; }
         catch { /* a refusal is the other expected outcome */ }
     }

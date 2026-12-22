@@ -93,14 +93,14 @@
         "@vitest/coverage-v8": "^5.0.5",
         "esbuild": "^0.28.2",
         "eslint": "^10.14.0",
-        "fast-check": "^4.10.2",
-        "globals": "^17.14.0",
-        "playwright": "^1.66.0",
+        "fast-check": "^5.0.1",
+        "globals": "^17.15.1",
+        "playwright": "^1.66.1",
         "tsup": "^9.0.0",
         "tsx": "^4.23.15",
         "typedoc": "^0.28.20",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.72.1",
+        "typescript-eslint": "^8.77.0",
         "vitest": "^5.0.5"
     },
     "overrides": {

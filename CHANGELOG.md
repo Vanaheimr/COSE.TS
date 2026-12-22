@@ -45,6 +45,8 @@ refer to the original repository's history.
 
 ### Development
 
+- Updated the development tooling. The fuzz suites now await the asynchronous
+  runner and sampler of fast-check 5.
 - Linked the generated cross-language feature matrix. The conformance suite
   now checks `maxVerificationPairs` on messages from all four implementations.
 - Added six COSE_Sign1 test vectors shared with COSE.NET, COSE.PY and

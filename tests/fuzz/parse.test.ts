@@ -22,7 +22,7 @@
  * signature is only sixty-four bytes wide.
  */
 
-import fc                        from 'fast-check';
+import * as fc                   from 'fast-check';
 import { describe, expect, it }  from 'vitest';
 
 import { CoseSign1,
@@ -43,12 +43,12 @@ describe('the fuzzer itself', () => {
     // variation does not trip them and a corpus gone wrong still does.
 
     for (const structure of STRUCTURES)
-        it(`gets past ${structure.name} often enough to be testing it`, () => {
-            expect(acceptanceRate(mutatedFrom(structure.seed), structure.parse)).toBeGreaterThan(0.15);
+        it(`gets past ${structure.name} often enough to be testing it`, async () => {
+            expect(await acceptanceRate(mutatedFrom(structure.seed), structure.parse)).toBeGreaterThan(0.15);
         });
 
-    it('gets past the DER reader often enough to be testing it', () => {
-        expect(acceptanceRate(mutatedCertificate(), bytes => X509Certificate.parse(bytes))).toBeGreaterThan(0.10);
+    it('gets past the DER reader often enough to be testing it', async () => {
+        expect(await acceptanceRate(mutatedCertificate(), bytes => X509Certificate.parse(bytes))).toBeGreaterThan(0.10);
     });
 
 });
@@ -57,9 +57,9 @@ describe('the fuzzer itself', () => {
 for (const structure of STRUCTURES)
     describe(`${structure.name}, against damaged messages`, () => {
 
-        it('either parses or refuses, and never a third thing', () => {
+        it('either parses or refuses, and never a third thing', async () => {
 
-            fc.assert(
+            await fc.assert(
                 fc.property(mutatedFrom(structure.seed), bytes => {
                     outcome(() => structure.parse(bytes));
                 }),
@@ -67,9 +67,9 @@ for (const structure of STRUCTURES)
 
         });
 
-        it('re-encodes whatever it accepts, and stably', () => {
+        it('re-encodes whatever it accepts, and stably', async () => {
 
-            fc.assert(
+            await fc.assert(
                 fc.property(mutatedFrom(structure.seed), bytes => {
 
                     let message;
@@ -94,9 +94,9 @@ for (const structure of STRUCTURES)
 
         });
 
-        it('survives bytes with no relation to any seed', () => {
+        it('survives bytes with no relation to any seed', async () => {
 
-            fc.assert(
+            await fc.assert(
                 fc.property(arbitraryBytes, bytes => {
                     outcome(() => structure.parse(bytes));
                 }),
@@ -136,9 +136,9 @@ describe('a damaged signature', () => {
 
 describe('the DER reader, against damaged certificates', () => {
 
-    it('either parses or refuses, and never a third thing', () => {
+    it('either parses or refuses, and never a third thing', async () => {
 
-        fc.assert(
+        await fc.assert(
             fc.property(mutatedCertificate(), bytes => {
                 outcome(() => X509Certificate.parse(bytes));
             }),
@@ -146,9 +146,9 @@ describe('the DER reader, against damaged certificates', () => {
 
     });
 
-    it('survives bytes with no relation to any seed', () => {
+    it('survives bytes with no relation to any seed', async () => {
 
-        fc.assert(
+        await fc.assert(
             fc.property(arbitraryBytes, bytes => {
                 outcome(() => X509Certificate.parse(bytes));
             }),
