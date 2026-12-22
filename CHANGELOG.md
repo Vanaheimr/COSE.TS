@@ -13,6 +13,12 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+### Added
+
+- Added `requireProtectedCertificate` to both `verifyWithCertificateChain` methods.
+  It refuses a signer whose protected header holds neither `x5chain` nor `x5t`,
+  as RFC 9360 section 2 asks for. The default still accepts such a message.
+
 ## [0.19.0] — 2026-12-22
 
 A minor, because the codec moves to `@vanaheimr/metrological-cbor` 0.15.0 and

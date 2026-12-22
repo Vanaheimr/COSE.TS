@@ -108,8 +108,9 @@ The application handles any further key distribution through those children.
 the supplied chain against caller-provided trust anchors and verifies the
 message with the leaf key. `CoseSign.verifyWithCertificateChain()` does the same
 for one signature and the chain in its own header. Both check signatures from
-the anchor down and stop at `maxCertificates`. A recipient's `isFor()` only filters candidates by
-certificate thumbprint. The caller establishes trust in that certificate.
+the anchor down and stop at `maxCertificates`. With `requireProtectedCertificate`
+they refuse a certificate that only the unprotected header names. A recipient's
+`isFor()` only filters candidates by certificate thumbprint. The caller establishes trust in that certificate.
 See the [certificate path tests](../tests/chain-policy.test.ts).
 
 ## Authenticated bytes

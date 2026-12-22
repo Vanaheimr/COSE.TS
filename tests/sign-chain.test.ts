@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { algorithmByName, cbor, CoseCertificateChain, CoseCertificateHash, CoseHeaders, CoseKey,
-         CoseSign, CoseSignature, curveByName, HeaderLabel, label, signWith,
+         CoseSign, CoseSign1, CoseSignature, curveByName, HeaderLabel, label, signWith,
          X509Certificate, type CborValue } from '../src/index.ts';
 import corpus from './certificate-corpus.json' with { type: 'json' };
 import { CONTENT, unhex } from './vectors.ts';
@@ -142,6 +142,59 @@ describe('certificate chains of several signers', () => {
         expect(verify({ detachedPayload: CONTENT, externalAad })).toBe(true);
         expect(verify({ detachedPayload: CONTENT })).toBe(false);
         expect(verify({ externalAad })).toBe(false);
+    });
+
+});
+
+
+describe('requireProtectedCertificate [RFC 9360, Section 2]', () => {
+
+    const key       = keyOf('edwardsMeter');
+    const x5t       = label(HeaderLabel.x5T);
+    const chain     = CoseHeaders.empty.set(x5chain, edChain.toCbor());
+    const print     = CoseCertificateHash.from(certificate('edwardsMeter')).toCbor();
+    const chained   = signerHeaders.set(x5chain, edChain.toCbor());
+    const printed   = signerHeaders.set(x5t, print);
+
+    /** Both message types, asked with and without the option. */
+    function verdicts(signer: CoseHeaders, unprotected: CoseHeaders, body = CoseHeaders.empty) {
+        const signed = custom(signer, body);
+        const one    = CoseSign1.signWithHeaders(CONTENT, key, signer, unprotected);
+        const many   = new CoseSign(signed.protectedHeaderBytes, null, CONTENT,
+                                    [new CoseSignature(signer.toProtectedBytes(), unprotected, signed.signatures[0]!.signature)]);
+        return [false, true].flatMap(requireProtectedCertificate => [
+            one.verifyWithCertificateChain(anchors, { at, requireProtectedCertificate }),
+            many.verifyWithCertificateChain(many.signatures[0]!, anchors, { at, requireProtectedCertificate }),
+        ]);
+    }
+
+    it('accepts a protected chain, and an unprotected one named by a protected thumbprint', () => {
+        for (const result of [...verdicts(chained, CoseHeaders.empty), ...verdicts(printed, chain)])
+            expect(result).toMatchObject({ verified: true });
+    });
+
+    it('refuses a certificate that only the unprotected header names, and only when asked to', () => {
+        for (const unprotected of [chain, chain.set(x5t, print)]) {
+            const [one, many, strictOne, strictMany] = verdicts(signerHeaders, unprotected);
+            expect(one).toMatchObject({ verified: true });
+            expect(many).toMatchObject({ verified: true });
+            for (const [result, what] of [[strictOne, 'This COSE_Sign1 message'],
+                                          [strictMany, 'This signature of a COSE_Sign message']] as const)
+                expect(result).toEqual({ verified: false, reason:
+                    `${what} does not protect its end-entity certificate: neither "x5chain" nor "x5t" is in its protected header [RFC 9360, Section 2]!` });
+        }
+    });
+
+    it('does not take the body of a COSE_Sign for the header of its signer', () => {
+        const [, many, , strictMany] = verdicts(signerHeaders, chain, CoseHeaders.empty.set(x5t, print));
+        expect(many).toMatchObject({ verified: true });
+        expect(strictMany).toMatchObject({ verified: false });
+    });
+
+    it('still holds a protected thumbprint to the certificate that travelled', () => {
+        const other = CoseCertificateHash.from(certificate('meter')).toCbor();
+        for (const result of verdicts(signerHeaders.set(x5t, other), chain))
+            expect(result).toMatchObject({ verified: false });
     });
 
 });

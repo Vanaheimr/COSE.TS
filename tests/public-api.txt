@@ -908,7 +908,9 @@ export type CertificateChainVerification = {
 } | NotVerified;
 
 type CertificateChainVerifyOptions
-export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions;
+export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions & {
+    readonly requireProtectedCertificate?: boolean;
+};
 
 type ChainValidationOptions
 export interface ChainValidationOptions {

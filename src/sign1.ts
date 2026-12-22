@@ -132,7 +132,22 @@ export interface VerifyOptions {
 
 
 /** What a verifier working from a certificate chain may supply beyond that. */
-export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions;
+export type CertificateChainVerifyOptions = VerifyOptions & ChainValidationOptions & {
+
+    /**
+     * Refuse a signer whose protected header holds neither the `x5chain` nor
+     * an `x5t`. Default false.
+     *
+     * RFC 9360, Section 2 requires the end-entity certificate to be integrity
+     * protected. Without that, somebody on the path can replace it with
+     * another certificate for the same key, issued to another name by a CA that
+     * does not ask for proof of possession. The default accepts such a message
+     * because the certificate may be protected through `externalAad` instead,
+     * which only the application knows.
+     */
+    readonly requireProtectedCertificate?: boolean;
+
+};
 
 
 /**
@@ -991,6 +1006,13 @@ export function verifyCertifiedSigner(signer:        CertifiedSigner,
             return names;
 
     }
+
+    // A thumbprint in the protected header has just been matched, so it
+    // protects a chain in the unprotected one.
+    if ((options.requireProtectedCertificate ?? false) &&
+        !signer.protectedHeader.has(label(HeaderLabel.x5Chain)) &&
+        !signer.protectedHeader.has(label(HeaderLabel.x5T)))
+        return notVerified(`${what} does not protect its end-entity certificate: neither "x5chain" nor "x5t" is in its protected header [RFC 9360, Section 2]!`);
 
     const validated = chain.validate(trustAnchors, options);
 

@@ -582,6 +582,15 @@ accept the same path options.
   fails before any signature is checked, and in a message before any of its
   certificates is parsed.
 
+RFC 9360 section 2 requires the end-entity certificate to be integrity
+protected, for example by `x5chain` or `x5t` in the protected header. By default
+a certificate that only the unprotected header names is accepted, because the
+application may protect it through `externalAad` instead, which the library cannot
+see. Pass `requireProtectedCertificate: true` to either
+`verifyWithCertificateChain` method to refuse it. Do so when a trusted CA may
+issue certificates without proof of possession of the key. Otherwise somebody on
+the path can swap in a certificate for the same key and another name.
+
 Signatures are checked from the trust anchor down to the signer. A chain that
 no configured anchor issued costs at most one check per anchor of that name.
 
