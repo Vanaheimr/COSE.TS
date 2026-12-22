@@ -13,6 +13,12 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-22
+
+A minor, because it adds an option to certificate chain verification. The
+option is off by default, and without it nothing changes from 0.19.0. The codec
+stays at `@vanaheimr/metrological-cbor` 0.15.0.
+
 ### Added
 
 - Added `requireProtectedCertificate` to both `verifyWithCertificateChain` methods.
