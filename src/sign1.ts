@@ -44,7 +44,7 @@ import { HeaderLabel, label }                from './labels.ts';
 import { canonicalizePayload }               from './payload.ts';
 import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import { CoseSignature }                     from './signature.ts';
-import { CoseCertificateChain,
+import { checkChainLength, CoseCertificateChain,
          CoseCertificateHash }               from './x5chain.ts';
 import type { ChainValidationOptions }       from './x5chain.ts';
 import type { X509Certificate }              from './x509.ts';
@@ -496,6 +496,19 @@ export class CoseSign1 {
 
         if (!critical.verified)
             return critical;
+
+        // Count before reading: the DER of every certificate is parsed below.
+        const carried = this.protectedHeader.get(label(HeaderLabel.x5Chain)) ??
+                        this.unprotectedHeader.get(label(HeaderLabel.x5Chain));
+
+        if (carried?.type === 'array') {
+
+            const excess = checkChainLength(carried.items.length, options);
+
+            if (!excess.verified)
+                return excess;
+
+        }
 
         let chain:      CoseCertificateChain | null;
         let thumbprint: CoseCertificateHash  | null;

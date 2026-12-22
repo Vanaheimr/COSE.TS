@@ -67,6 +67,31 @@ ships as ESM only, so a CommonJS build would promise a compatibility its own
 imports cannot honour. Supported Node.js versions can load the same ESM
 bundle with `require()`.
 
+## Quick start
+
+Create a key, sign a reading and verify the received bytes.
+
+<!-- example: quickstart -->
+```typescript
+import { CoseAlgorithms, CoseCurves, CoseKey, CoseSign1 } from '@vanaheimr/cose';
+
+// The library draws no randomness. Supply the private key yourself.
+const key = CoseKey.fromPrivateScalar(
+    CoseCurves.P256, crypto.getRandomValues(new Uint8Array(32)),
+    { algorithm: CoseAlgorithms.ESP256, keyIdentifier: new TextEncoder().encode('meter-1') });
+
+const reading = new TextEncoder().encode('12.345 kWh');
+const bytes   = CoseSign1.sign(reading, key).toBytes();
+
+// The receiver holds the public key from a trusted source.
+const result  = CoseSign1.parse(bytes).verify(key.publicKey());
+console.log(result.verified);
+```
+
+See [Signing and verifying](#signing-and-verifying) for failures and payload
+handling, [Verifying multiple signatures](#verifying-multiple-signatures) for
+quorums, [Encryption](#encryption) and [Certificate chains](#certificate-chains).
+
 [`src/cbor.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/cbor.ts)
 imports [`@vanaheimr/metrological-cbor`](https://www.npmjs.com/package/@vanaheimr/metrological-cbor)
 from npm. The conformance suite runs COSE.TS from source with that installed
@@ -95,8 +120,8 @@ It follows a signed meter reading through countersigning and encryption.
   covers the payload and not the signature, so a valid one says "I signed the
   same thing" and nothing more.
 - **`CoseKey`** — COSE keys of key type EC2 ([RFC 9052 §7](https://www.rfc-editor.org/rfc/rfc9052#section-7),
-  including compressed `y`), OKP, and AKP
-  ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)), with the COSE Key
+  including compressed `y`), OKP, RSA ([RFC 8230](https://www.rfc-editor.org/rfc/rfc8230)),
+  Symmetric and AKP ([RFC 9964](https://www.rfc-editor.org/rfc/rfc9964)), with the COSE Key
   Thumbprints of [RFC 9679](https://www.rfc-editor.org/rfc/rfc9679).
 - **The algorithm and curve registries**, including the fully-specified
   algorithms of [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864) and the
@@ -526,6 +551,13 @@ accept the same path options.
   or `'unknown'`. Only `'good'` passes. Exceptions also fail validation.
   Without this callback no revocation check takes place. The library never
   downloads a CRL or contacts an OCSP responder.
+- `maxCertificates` limits the certificates a chain may hold. The default
+  is 16, and an anchor counts only when the chain includes it. A longer chain
+  fails before any signature is checked, and in a message before any of its
+  certificates is parsed.
+
+Signatures are checked from the trust anchor down to the signer. A chain that
+no configured anchor issued costs at most one check per anchor of that name.
 
 The DER is read here rather than by a library, in
 [`src/asn1.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/asn1.ts) and [`src/x509.ts`](https://github.com/Vanaheimr/COSE.TS/blob/master/src/x509.ts), and the reason
@@ -734,6 +766,9 @@ keys before any signature checks. Above the default of 4,096 pairs,
 `verifyAll()` and `verifyThreshold()` return a failed verification and
 `verifySignatures()` throws `CoseError` without returning partial results.
 
+Certificate chains have their own limit, `maxCertificates`, in the
+[chain validation options](#certificate-chains).
+
 ## Five things that are easy to get wrong
 
 1. **The signature never covers the message.** It covers the `Sig_structure`
@@ -816,12 +851,12 @@ The tests use the same published vectors as the
   generator kept the low 521 bits of the 66 random bytes it drew for a P-521
   key, and the P-521 examples send a key identifier other than their key's.
   RFC 7748's X25519 key pairs and shared secret are checked as well.
-- **A certificate corpus minted by Bouncy Castle** — fifteen certificates and
+- **A certificate corpus minted by Bouncy Castle** — 26 certificates and
   the hierarchies they form, read back here field by field and walked to their
   anchors at a fixed instant. They cover an ECDSA root signing a brainpool
-  authority, a chain signed with Ed25519 and one signed with ML-DSA-65, expired
-  and not-yet-valid certificates, an issuer that is not an authority, and a
-  chain that certifies the wrong key.
+  authority, chains signed with Ed25519, ML-DSA-65 and RSA in both paddings,
+  key agreement certificates, expired and not-yet-valid certificates, an issuer
+  that is not an authority, and a chain that certifies the wrong key.
 - **The worked signed record of the specification** — 713 bytes produced by
   the C# code now in COSE.NET. The station's signature verifies *and is reproduced byte
   for byte*, both meter readings verify and are reproduced, the operator's

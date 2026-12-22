@@ -26,6 +26,7 @@ const bytes = cose.CoseSign.sign(payload, meter).addSignature(station).addSignat
 const meterPublicKey = meter.publicKey(), stationPublicKey = station.publicKey(), operatorPublicKey = operator.publicKey();
 `;
 const examples = new Map([
+    ['quickstart', { setup: '', check: "result.verified && cose.CoseSign1.parse(bytes).keyIdentifier?.length === 7" }],
     ['key-usage', { setup: '', check: 'key.allowsOperation(CoseKeyOperation.Sign) && !key.allowsOperation(CoseKeyOperation.Encrypt)' }],
     ['ecdh', {
         setup: `

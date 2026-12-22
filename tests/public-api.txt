@@ -913,6 +913,7 @@ export interface ChainValidationOptions {
     readonly requiredExtendedKeyUsage?: string;
     readonly requiredCertificatePolicy?: string;
     readonly checkRevocation?: (certificate: X509Certificate, issuer: X509Certificate, at: Date) => 'good' | 'revoked' | 'unknown';
+    readonly maxCertificates?: number;
 }
 
 type CompositeParameters

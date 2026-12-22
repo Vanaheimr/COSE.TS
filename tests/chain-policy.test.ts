@@ -5,8 +5,8 @@
  */
 
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { CoseAlgorithms, CoseCertificateChain, CoseCurves, CoseError, CoseHeaders, CoseKey,
+import { describe, expect, it, vi } from 'vitest';
+import { cbor, CoseAlgorithms, CoseCertificateChain, CoseCurves, CoseError, CoseHeaders, CoseKey,
          CoseSign1, HeaderLabel, label, X509Certificate } from '../src/index.ts';
 import { CONTENT, unhex } from './vectors.ts';
 
@@ -136,6 +136,81 @@ describe('certificate path restrictions', () => {
             }).verified).toBe(false);
         expect(chain.validate([anchor], { ...required, checkRevocation: () => { throw new Error('offline'); } })
                     .verified).toBe(false);
+    });
+});
+
+describe('work spent on an untrusted chain', () => {
+
+    // Every link of a repeated self-signed certificate is a valid one.
+    const stranger = party('Stranger', 5);
+    const selfSigned = issue(stranger, stranger, ca(9));
+    const repeated = (count: number, ...top: X509Certificate[]) =>
+        new CoseCertificateChain([...Array.from({ length: count }, () => selfSigned), ...top]);
+
+    function signatureChecks(run: () => void): number {
+        const spy = vi.spyOn(X509Certificate.prototype, 'verifySignedBy');
+        try {
+            run();
+            return spy.mock.calls.length;
+        }
+        finally {
+            spy.mockRestore();
+        }
+    }
+
+    it('accepts maxCertificates and refuses one more before any signature check', () => {
+        expect(chain.validate([anchor], { ...required, maxCertificates: 2 }).verified).toBe(true);
+        for (const [path, options] of [[chain, { ...required, maxCertificates: 1 }],
+                                       [chain, { ...required, maxCertificates: 0 }],
+                                       [repeated(17), { at }]] as const)
+            expect(signatureChecks(() => {
+                expect(path.validate([anchor, selfSigned], options)).toMatchObject({
+                    verified: false, reason: expect.stringContaining('exceeds maxCertificates') as string });
+            })).toBe(0);
+        // Sixteen pass the default. This path ends at a trusted certificate.
+        expect(repeated(16).validate([selfSigned], { at }).verified).toBe(true);
+        expect(repeated(17).validate([selfSigned], { at, maxCertificates: 17 }).verified).toBe(true);
+        for (const maxCertificates of [-1, 1.5, NaN, Infinity])
+            expect(chain.validate([anchor], { ...required, maxCertificates })).toMatchObject({
+                verified: false, reason: 'maxCertificates must be a non-negative safe integer!' });
+    });
+
+    it('authenticates from the anchor down and stops at the first forged link', () => {
+        // No anchor of that name: nothing to verify against.
+        expect(signatureChecks(() => {
+            expect(repeated(16).validate([anchor], { at }).verified).toBe(false);
+        })).toBe(0);
+        // The public anchor certificate appended to a chain it never issued.
+        const impostor = issue(stranger, { ...stranger, cn: root.cn }, ca(9));
+        expect(signatureChecks(() => {
+            expect(new CoseCertificateChain([...repeated(14).certificates, impostor, anchor])
+                       .validate([anchor], { at }).verified).toBe(false);
+        })).toBe(1);
+        // The same without the anchor, which only shares its issuer's name.
+        expect(signatureChecks(() => {
+            expect(repeated(15, impostor).validate([anchor], { at }).verified).toBe(false);
+        })).toBe(1);
+    });
+
+    it('checks the links once when several anchors share the name', () => {
+        const renewed = issue(root, root, ca(0));
+        expect(signatureChecks(() => {
+            expect(chain.validate([renewed, renewed, anchor], required).verified).toBe(true);
+        })).toBe(4);
+    });
+
+    it('counts the certificates of a message in either bucket before reading them', () => {
+        const oversized = cbor.array(Array.from({ length: 17 }, () => cbor.bytes(Uint8Array.of(0xff))));
+        const carrying = CoseHeaders.create(CoseAlgorithms.Ed25519).set(label(HeaderLabel.x5Chain), oversized);
+        for (const message of [
+            new CoseSign1(carrying.toProtectedBytes(), null, CONTENT, new Uint8Array(64)),
+            new CoseSign1(new Uint8Array(), carrying, CONTENT, new Uint8Array(64)),
+        ]) {
+            const reason = (options: object) => message.verifyWithCertificateChain([anchor], { at, ...options });
+            expect(reason({})).toMatchObject({ reason: expect.stringContaining('exceeds maxCertificates') as string });
+            expect(reason({ maxCertificates: 17 })).toMatchObject({
+                verified: false, reason: expect.stringContaining('could not be read') as string });
+        }
     });
 });
 

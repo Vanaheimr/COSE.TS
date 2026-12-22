@@ -24,6 +24,9 @@ refer to the original repository's history.
   UTF-8 bytes. Raise it explicitly for larger attached payloads. Callers
   building a `Required<CoseParseLimits>` object should spread
   `DEFAULT_COSE_LIMITS` before applying their overrides.
+- `maxCertificates` in the chain validation options limits the certificates
+  in an `x5chain`. It defaults to 16. Raise it explicitly for longer chains.
+- A quick start example in the README.
 
 ### Changed
 
@@ -33,8 +36,19 @@ refer to the original repository's history.
   the built package on that exact version and runs the full suite on Node.js
   24 and 26. Browser support is unchanged.
 
+### Security
+
+- An untrusted `x5chain` could hold thousands of certificates, and validation
+  checked every signature before looking for a trust anchor. One 1 MiB message
+  blocked `verifyWithCertificateChain` for several seconds. Chains above
+  `maxCertificates` now fail before any signature check, and signatures are
+  checked from the trust anchor down. When a chain has several defects, the
+  reported reason can differ from 0.17.0. Apart from chains above the limit,
+  the verdict is the same.
+
 ### Fixed
 
+- Corrected the README on the supported key types and the certificate corpus.
 - Count each indefinite string chunk towards `maxItems` during decoding.
   Decoded values contain only the joined string.
 - Pre-decoded CBOR values now respect the same per-string limit as wire input.

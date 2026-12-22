@@ -56,6 +56,27 @@ export interface ChainValidationOptions {
     readonly checkRevocation?: (certificate: X509Certificate, issuer: X509Certificate,
                                 at: Date) => 'good' | 'revoked' | 'unknown';
 
+    /**
+     * Maximum certificates in the chain, checked before any signature.
+     * A trust anchor counts only when the chain includes it. Default 16.
+     */
+    readonly maxCertificates?: number;
+
+}
+
+
+/** Refuse an oversized chain. Internal, so that a message can ask before it reads any DER. */
+export function checkChainLength(count: number, options: ChainValidationOptions): Verification {
+
+    const maximum = options.maxCertificates ?? 16;
+
+    if (!Number.isSafeInteger(maximum) || maximum < 0)
+        return notVerified('maxCertificates must be a non-negative safe integer!');
+
+    return count > maximum
+               ? notVerified(`The certificate chain holds ${String(count)} certificates, which exceeds maxCertificates (${String(maximum)})!`)
+               : VERIFIED;
+
 }
 
 
@@ -179,12 +200,20 @@ export class CoseCertificateChain {
      * signed the message — without that binding a perfectly valid chain says
      * nothing about the message it travelled with.
      *
+     * The walk starts at the anchor, so that a chain leading nowhere costs
+     * no more than one signature check per anchor of a matching name.
+     *
      * Path length and name constraints apply to every issuer, including
      * configured anchors. Applications supply their intended usage and policy
      * and may consult local revocation data through the options.
      */
     public validate(trustAnchors: readonly X509Certificate[],
                     options:      ChainValidationOptions = {}): Verification {
+
+        const excess = checkChainLength(this.certificates.length, options);
+
+        if (!excess.verified)
+            return excess;
 
         const at = options.at ?? new Date();
 
@@ -200,31 +229,20 @@ export class CoseCertificateChain {
 
         }
 
-        for (let index = 0; index < this.certificates.length - 1; index++) {
-
-            const issuer  = this.certificates[index + 1]!;
-            const issued  = this.certificates[index]!.verifySignedBy(issuer);
-
-            if (!issued.verified)
-                return issued;
-
-            const allowed = mayIssue(issuer);
-
-            if (!allowed.verified)
-                return allowed;
-
-        }
-
-        const last = this.certificates[this.certificates.length - 1]!;
-
         if (!this.endEntity.allows(KeyUsage.digitalSignature))
             return notVerified(`The end-entity certificate '${this.endEntity.subject.toString()}' is not allowed to create digital signatures!`);
 
-        if (trustAnchors.some(anchor => anchor.equals(last)))
-            return validatePath(this.certificates, at, options);
+        const last = this.certificates[this.certificates.length - 1]!;
+
+        if (trustAnchors.some(anchor => anchor.equals(last))) {
+            const links = this.verifyLinks();
+            return links.verified ? validatePath(this.certificates, at, options) : links;
+        }
 
         // Key rollover can leave multiple anchors with the same subject.
         // A matching name is a candidate until the entire path checks out.
+        // The links below do not depend on the candidate, so check them once.
+        let links: Verification | null = null;
         let failure = notVerified(`The certificate chain ends at '${last.subject.toString()}', which is neither a trust anchor nor issued by one!`);
         for (const issuer of trustAnchors) {
             if (!last.issuer.equivalentTo(issuer.subject))
@@ -234,6 +252,9 @@ export class CoseCertificateChain {
                 failure = issued;
                 continue;
             }
+            links ??= this.verifyLinks();
+            if (!links.verified)
+                return links;
             const valid = issuer.isValidAt(at);
             const allowed = mayIssue(issuer);
             const result = !valid.verified ? valid : !allowed.verified ? allowed
@@ -243,6 +264,34 @@ export class CoseCertificateChain {
             failure = result;
         }
         return failure;
+
+    }
+
+
+    /**
+     * Check that each certificate was issued by the next one, from the anchor's
+     * end downwards. An issuer is authenticated before its key checks anything,
+     * so a sender without a certified key cannot make this verify a long chain
+     * of its own certificates.
+     */
+    private verifyLinks(): Verification {
+
+        for (let index = this.certificates.length - 2; index >= 0; index--) {
+
+            const issuer   = this.certificates[index + 1]!;
+            const allowed  = mayIssue(issuer);
+
+            if (!allowed.verified)
+                return allowed;
+
+            const issued   = this.certificates[index]!.verifySignedBy(issuer);
+
+            if (!issued.verified)
+                return issued;
+
+        }
+
+        return VERIFIED;
 
     }
 
