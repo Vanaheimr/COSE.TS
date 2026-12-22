@@ -13,6 +13,13 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+### Changed
+
+- The lockfile moves to `@noble/post-quantum` 0.8.1, `@noble/curves` 2.5.2 and
+  `@noble/hashes` 2.5.1. The published ranges already allow them and stay as they
+  are. ML-DSA is rewritten for speed in 0.8.1. Its keys and signatures are
+  byte-identical to those of 0.8.0 in a randomized comparison.
+
 ## [0.20.0] — 2026-12-22
 
 A minor, because it adds an option to certificate chain verification. The
