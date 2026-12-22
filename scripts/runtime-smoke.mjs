@@ -13,6 +13,8 @@ if (process.argv.includes('--minimum'))
     assert.equal(require('@vanaheimr/cose/package.json').engines.node, `>=${process.versions.node}`,
                  'Run this check on the exact Node.js minimum declared in package.json');
 assert.equal(require('@vanaheimr/cose').CoseSign1, CoseSign1);
+// One codec for both ways of loading it, or `instanceof CborError` fails across them.
+assert.equal(require('@vanaheimr/metrological-cbor').CborError, CborError);
 
 const key = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(1),
                                       { algorithm: CoseAlgorithms.ESP256 });

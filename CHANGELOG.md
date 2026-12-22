@@ -13,6 +13,26 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-22
+
+A minor, because the codec moves to `@vanaheimr/metrological-cbor` 0.15.0 and
+COSE re-exports `cbor` and `CborValue`. The code of this library is the one in
+0.18.0: the same input is accepted and the same output written. Projects that
+also depend on the codec should move both packages together. COSE 0.18.0
+requires codec 0.14, so npm would install a second copy next to 0.15.0.
+
+### Changed
+
+- Updated `@vanaheimr/metrological-cbor` to 0.15.0, which is ESM only. Its
+  accepted input and output are unchanged. `require()` keeps working on every
+  supported Node.js version.
+
+### Fixed
+
+- CommonJS code that loaded both packages with `require()` had every codec
+  class twice. The `CborError` that is the `cause` of a `CoseError` was no
+  `instanceof` the `CborError` it had required. Both are now the same class.
+
 ## [0.18.0] — 2026-12-22
 
 This release fixes a denial of service in certificate chain verification.
