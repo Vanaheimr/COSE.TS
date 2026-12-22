@@ -26,7 +26,11 @@ refer to the original repository's history.
   `DEFAULT_COSE_LIMITS` before applying their overrides.
 - `maxCertificates` in the chain validation options limits the certificates
   in an `x5chain`. It defaults to 16. Raise it explicitly for longer chains.
-- A quick start example in the README.
+- `CoseSign.verifyWithCertificateChain` checks one signature against the
+  `x5chain` of its signer. `CoseSign.sign` and `addSignature` write a chain
+  given as `certificateChain`. `CoseSignature` exposes `certificateChain` and
+  `certificateThumbprint`.
+- Examples for a quick start and a quorum of certified signers in the README.
 
 ### Changed
 

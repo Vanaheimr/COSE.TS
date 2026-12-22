@@ -110,7 +110,7 @@ It follows a signed meter reading through countersigning and encryption.
   `crit` header parameter.
 - **`CoseSign` / `CoseSignature`** — one payload, several signers (CBOR tag
   98). Each signature carries its own header buckets, so every party signs with
-  its own algorithm and its own key.
+  its own algorithm, its own key and its own certificate chain.
 - **Countersignatures** ([RFC 9338](https://www.rfc-editor.org/rfc/rfc9338),
   header parameter 11) on a `CoseSign1` — a signature *of a signature*, in the
   version 2 form that actually covers the signature it countersigns. The older
@@ -535,7 +535,33 @@ Self-issued intermediates are exempt from the name check and the path length
 count. If several candidate anchors have the same subject, validation tries
 each until one succeeds. Unsupported critical extensions fail validation.
 
-`CoseCertificateChain.validate` and `CoseSign1.verifyWithCertificateChain`
+In a `CoseSign` every signer carries its own chain, in the header of its
+signature. `message.verifyWithCertificateChain(signature, trustAnchors, { at })`
+checks one of them. Pass `certificateChain` to `CoseSign.sign` or
+`addSignature` to write one into the protected bucket of that signature. A
+chain in the header of the message body names no signer and is not used.
+
+A verified chain vouches for one signature. To require several signers, collect
+the certified keys and count them with `verifyThreshold`, which counts each key
+once.
+
+<!-- example: certified-quorum -->
+```typescript
+import { CoseSign, type CoseKey } from '@vanaheimr/cose';
+
+const message = CoseSign.parse(bytes);
+const certified: CoseKey[] = [];
+
+for (const signature of message.signatures) {
+    const result = message.verifyWithCertificateChain(signature, trustAnchors, { at });
+    if (result.verified)
+        certified.push(result.signer.publicKey);
+}
+
+const quorum = message.verifyThreshold(certified, 2);
+```
+
+`CoseCertificateChain.validate` and both `verifyWithCertificateChain` methods
 accept the same path options.
 
 - `requiredExtendedKeyUsage` requires the specified purpose OID on the leaf.

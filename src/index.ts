@@ -129,7 +129,8 @@ export type { CertificateChainVerification,
               CertificateChainVerifyOptions,
               Sign1Options, VerifyOptions }         from './sign1.ts';
 
-export type { MultiVerifyOptions, SignatureVerification } from './sign.ts';
+export type { MultiVerifyOptions, SignatureVerification,
+              SignerOptions }                       from './sign.ts';
 export { COSE_SIGN_TAG, CoseSign }                  from './sign.ts';
 
 export { COSE_MAC0_TAG, CoseMac0, MAC0_CONTEXT }     from './mac0.ts';

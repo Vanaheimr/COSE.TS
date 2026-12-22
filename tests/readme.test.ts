@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import ts from 'typescript';
 import { expect, it } from 'vitest';
+import corpus from './certificate-corpus.json' with { type: 'json' };
 
 // Keep secret material and the sender's setup out of the usage snippets.
 // These deterministic values are test fixtures only.
@@ -25,7 +26,23 @@ const meter = keyFor(1), station = keyFor(2), operator = keyFor(3);
 const bytes = cose.CoseSign.sign(payload, meter).addSignature(station).addSignature(operator).toBytes();
 const meterPublicKey = meter.publicKey(), stationPublicKey = station.publicKey(), operatorPublicKey = operator.publicKey();
 `;
+const { meter, manufacturerCA, metrologyRoot, edwardsMeter, edwardsRoot } = corpus.certificates;
+const certified = `
+const hex = (text: string) => Uint8Array.from(text.match(/../gu)!, pair => parseInt(pair, 16));
+const certificate = (text: string) => cose.X509Certificate.parse(hex(text));
+const at = new Date('${corpus.validateAt}');
+const trustAnchors = [certificate('${metrologyRoot}'), certificate('${edwardsRoot}')];
+const bytes = cose.CoseSign
+    .sign(payload, cose.CoseKey.fromPrivateScalar(cose.curveByName('${corpus.privateKeys.meter.curve}')!,
+              hex('${corpus.privateKeys.meter.keyD}'), { algorithm: cose.algorithmByName('${corpus.privateKeys.meter.algorithm}')! }),
+          { certificateChain: new cose.CoseCertificateChain([certificate('${meter}'), certificate('${manufacturerCA}')]) })
+    .addSignature(cose.CoseKey.fromPrivateScalar(cose.curveByName('${corpus.privateKeys.edwardsMeter.curve}')!,
+              hex('${corpus.privateKeys.edwardsMeter.keyD}'), { algorithm: cose.algorithmByName('${corpus.privateKeys.edwardsMeter.algorithm}')! }),
+          { certificateChain: new cose.CoseCertificateChain([certificate('${edwardsMeter}')]) })
+    .toBytes();
+`;
 const examples = new Map([
+    ['certified-quorum', { setup: certified, check: 'certified.length === 2 && quorum.verified' }],
     ['quickstart', { setup: '', check: "result.verified && cose.CoseSign1.parse(bytes).keyIdentifier?.length === 7" }],
     ['key-usage', { setup: '', check: 'key.allowsOperation(CoseKeyOperation.Sign) && !key.allowsOperation(CoseKeyOperation.Encrypt)' }],
     ['ecdh', {

@@ -349,11 +349,12 @@ export declare class CoseSign {
         externalAad?: Uint8Array | null;
         detachedPayload?: Uint8Array | null;
     }): Uint8Array;
-    static sign(payload: Uint8Array, key: CoseKey, options?: Sign1Options): CoseSign;
-    addSignature(key: CoseKey, options?: Sign1Options & {
+    static sign(payload: Uint8Array, key: CoseKey, options?: SignerOptions): CoseSign;
+    addSignature(key: CoseKey, options?: SignerOptions & {
         detachedPayload?: Uint8Array | null;
     }): CoseSign;
     verify(signature: CoseSignature, key: CoseKey, options?: VerifyOptions): Verification;
+    verifyWithCertificateChain(signature: CoseSignature, trustAnchors: readonly X509Certificate[], options?: CertificateChainVerifyOptions): CertificateChainVerification;
     verifyAny(key: CoseKey, options?: VerifyOptions): CoseSignature | null;
     verifySignatures(keys: readonly CoseKey[], options?: MultiVerifyOptions): readonly SignatureVerification[];
     verifyAll(keys: readonly CoseKey[], options?: MultiVerifyOptions): Verification;
@@ -417,6 +418,8 @@ export declare class CoseSignature {
     constructor(protectedHeaderBytes: Uint8Array, unprotectedHeader: CoseHeaders | null, signature: Uint8Array);
     get algorithm(): CoseAlgorithm | null;
     get keyIdentifier(): Uint8Array | null;
+    get certificateChain(): CoseCertificateChain | null;
+    get certificateThumbprint(): CoseCertificateHash | null;
     static parse(value: CborValue): CoseSignature;
     toCbor(): CborValue;
     toBytes(): Uint8Array;
@@ -1146,6 +1149,11 @@ export interface SignatureVerification {
     readonly results: readonly (Verification & {
         readonly keyIndex: number;
     })[];
+}
+
+type SignerOptions
+export interface SignerOptions extends Sign1Options {
+    readonly certificateChain?: CoseCertificateChain | null;
 }
 
 type Verification

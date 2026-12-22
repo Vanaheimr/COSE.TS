@@ -26,6 +26,8 @@ import { cbor, encode }              from './cbor.ts';
 import type { CborValue }            from './cbor.ts';
 import { CoseError }                 from './errors.ts';
 import { CoseHeaders }               from './headers.ts';
+import { CoseCertificateChain, CoseCertificateHash,
+         x5chainOf, x5tOf }          from './x5chain.ts';
 
 
 export class CoseSignature {
@@ -67,6 +69,27 @@ export class CoseSignature {
     /** The key identifier, protected bucket first. */
     public get keyIdentifier(): Uint8Array | null {
         return this.protectedHeader.keyIdentifier ?? this.unprotectedHeader.keyIdentifier;
+    }
+
+
+    /**
+     * The certificate chain of this signer [RFC 9360], from either header
+     * bucket. It is untrusted until {@link CoseSign.verifyWithCertificateChain}
+     * has walked it to an anchor. Throws when the parameter is present but is
+     * not a `COSE_X509`.
+     */
+    public get certificateChain(): CoseCertificateChain | null {
+        const value = x5chainOf(this.protectedHeader, this.unprotectedHeader);
+        return value === null ? null : CoseCertificateChain.fromCbor(value);
+    }
+
+    /**
+     * The certificate thumbprint of this signer, from either header bucket.
+     * Throws when the parameter is present but is not a `COSE_CertHash`.
+     */
+    public get certificateThumbprint(): CoseCertificateHash | null {
+        const value = x5tOf(this.protectedHeader, this.unprotectedHeader);
+        return value === null ? null : CoseCertificateHash.fromCbor(value);
     }
 
 

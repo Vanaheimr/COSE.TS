@@ -65,8 +65,9 @@ the common infrastructure listed below. Both encryption classes live in
 
 ```mermaid
 flowchart LR
-    S["sign.ts"] -->|"verifySignature"| S1["sign1.ts"]
+    S["sign.ts"] -->|"signature and certified signer checks"| S1["sign1.ts"]
     S --> Sig["signature.ts"]
+    Sig -->|"certificate chain"| X
     S1 --> Sig
     S1 -->|"certificate verification"| X["x5chain.ts"]
     S -->|"signWith"| A["algorithm.ts"]
@@ -105,7 +106,9 @@ The application handles any further key distribution through those children.
 
 **Certificate handling.** `CoseSign1.verifyWithCertificateChain()` validates
 the supplied chain against caller-provided trust anchors and verifies the
-message with the leaf key. A recipient's `isFor()` only filters candidates by
+message with the leaf key. `CoseSign.verifyWithCertificateChain()` does the same
+for one signature and the chain in its own header. Both check signatures from
+the anchor down and stop at `maxCertificates`. A recipient's `isFor()` only filters candidates by
 certificate thumbprint. The caller establishes trust in that certificate.
 See the [certificate path tests](../tests/chain-policy.test.ts).
 

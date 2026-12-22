@@ -48,8 +48,14 @@ import { CoseHeaders,
 import { KEY_TYPE_SYMMETRIC, type CoseKey }  from './key.ts';
 import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import { CoseSignature }                     from './signature.ts';
-import { verifySignature }                   from './sign1.ts';
-import type { Sign1Options, VerifyOptions }  from './sign1.ts';
+import { HeaderLabel, label }                from './labels.ts';
+import { verifyCertifiedSigner,
+         verifySignature }                   from './sign1.ts';
+import type { CertificateChainVerification,
+              CertificateChainVerifyOptions,
+              Sign1Options, VerifyOptions }  from './sign1.ts';
+import type { CoseCertificateChain }         from './x5chain.ts';
+import type { X509Certificate }              from './x509.ts';
 
 
 /** The CBOR tag of a COSE_Sign message. */
@@ -57,6 +63,20 @@ export const COSE_SIGN_TAG = 98;
 
 /** The context string of a COSE_Sign signature [RFC 9052, Section 4.4]. */
 export const SIGNATURE_CONTEXT = 'Signature';
+
+
+/** What one of several signers may choose beyond the payload and the key. */
+export interface SignerOptions extends Sign1Options {
+
+    /**
+     * The certificates of this signer, end-entity first. They travel as
+     * `x5chain` in the protected bucket of its signature, where nobody can
+     * exchange them. The chain is written as given: whether it is valid and
+     * certifies the signing key is for the verifier to find out.
+     */
+    readonly certificateChain?: CoseCertificateChain | null;
+
+}
 
 
 /** Verification settings shared by all signers, with optional per-signature AAD. */
@@ -181,7 +201,7 @@ export class CoseSign {
      */
     public static sign(payload: Uint8Array,
                        key:     CoseKey,
-                       options: Sign1Options = {}): CoseSign {
+                       options: SignerOptions = {}): CoseSign {
 
         const signed = options.canonicalizePayload === false
                            ? payload
@@ -209,7 +229,7 @@ export class CoseSign {
      * signature ever covers another.
      */
     public addSignature(key: CoseKey,
-                        options: Sign1Options & {
+                        options: SignerOptions & {
                             detachedPayload?: Uint8Array | null } = {}): CoseSign {
 
         const payload = resolvePayload(bodyOf(this),
@@ -242,9 +262,40 @@ export class CoseSign {
     }
 
 
-    /** Prepare the common checks once and encode Sig_structure at most once per signature. */
+    /**
+     * Verify one signature of this message against the certificate chain that
+     * signature carries: the chain is walked to one of the given trust anchors,
+     * and the signature has to verify with the key of its end-entity certificate.
+     *
+     * Every signer brings its own chain. One that travels in the header of the
+     * message body names no signer and is not looked at.
+     *
+     * A success vouches for this one signature. To count signers, collect the
+     * keys certified this way and pass them to {@link verifyThreshold} or
+     * {@link verifyAll}, which count every key once.
+     */
+    public verifyWithCertificateChain(signature:    CoseSignature,
+                                      trustAnchors: readonly X509Certificate[],
+                                      options:      CertificateChainVerifyOptions = {}): CertificateChainVerification {
+
+        if (!this.signatures.includes(signature))
+            return notVerified('The given signature is not one of the signatures of this COSE_Sign message!');
+
+        return verifyCertifiedSigner(signature, trustAnchors, options, 'This signature of a COSE_Sign message',
+                                     (key, understood) =>
+                                         this.verifierFor(signature, options, signature.signature, understood)(key));
+
+    }
+
+
+    /**
+     * Prepare the common checks once and encode Sig_structure at most once per
+     * signature. Header parameters understood on behalf of the signature alone
+     * do not satisfy a `crit` of the body.
+     */
     private verifierFor(signature: CoseSignature, options: VerifyOptions,
-                        bytes = signature.signature): (key: CoseKey) => Verification {
+                        bytes = signature.signature,
+                        understood = options.alsoUnderstood ?? []): (key: CoseKey) => Verification {
 
         const bodyCritical = verifyCriticalHeaderParameters(this.protectedHeader,
                                                             this.unprotectedHeader,
@@ -255,7 +306,7 @@ export class CoseSign {
 
         const signatureCritical = verifyCriticalHeaderParameters(signature.protectedHeader,
                                                                  signature.unprotectedHeader,
-                                                                 options.alsoUnderstood ?? []);
+                                                                 understood);
 
         if (!signatureCritical.verified)
             return () => signatureCritical;
@@ -505,7 +556,7 @@ export class CoseSign {
 function signatureOver(bodyProtectedHeaderBytes: Uint8Array,
                        payload:                  Uint8Array,
                        key:                      CoseKey,
-                       options:                  Sign1Options): CoseSignature {
+                       options:                  SignerOptions): CoseSignature {
 
     const algorithm: CoseAlgorithm | null = key.algorithm;
 
@@ -516,7 +567,13 @@ function signatureOver(bodyProtectedHeaderBytes: Uint8Array,
                               ? key.keyIdentifier
                               : options.keyIdentifier;
 
-    const protectedBytes = CoseHeaders.create(algorithm).toProtectedBytes();
+    const chain = options.certificateChain ?? null;
+
+    const named = CoseHeaders.create(algorithm);
+
+    const protectedBytes = (chain === null
+                                ? named
+                                : named.set(label(HeaderLabel.x5Chain), chain.toCbor())).toProtectedBytes();
 
     const signature = signWith(algorithm,
                                key.curve,

@@ -28,7 +28,9 @@ import type { CborValue }                              from './cbor.ts';
 import { CoseError, notVerified, VERIFIED }            from './errors.ts';
 import type { Verification }                           from './errors.ts';
 import type { DigestAlgorithm }                        from './ecdsa.ts';
+import type { CoseHeaders }                            from './headers.ts';
 import type { CoseKey }                                from './key.ts';
+import { HeaderLabel, label }                          from './labels.ts';
 import { permitsNames } from './x509-extensions.ts';
 import { KeyUsage, X509Certificate }                   from './x509.ts';
 
@@ -77,6 +79,20 @@ export function checkChainLength(count: number, options: ChainValidationOptions)
                ? notVerified(`The certificate chain holds ${String(count)} certificates, which exceeds maxCertificates (${String(maximum)})!`)
                : VERIFIED;
 
+}
+
+
+/** The raw `x5chain` of one signer's header buckets, the protected one first. */
+export function x5chainOf(protectedHeader: CoseHeaders, unprotectedHeader: CoseHeaders): CborValue | null {
+    return protectedHeader.get(label(HeaderLabel.x5Chain)) ??
+           unprotectedHeader.get(label(HeaderLabel.x5Chain));
+}
+
+
+/** The raw `x5t` of one signer's header buckets, the protected one first. */
+export function x5tOf(protectedHeader: CoseHeaders, unprotectedHeader: CoseHeaders): CborValue | null {
+    return protectedHeader.get(label(HeaderLabel.x5T)) ??
+           unprotectedHeader.get(label(HeaderLabel.x5T));
 }
 
 

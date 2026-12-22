@@ -45,7 +45,8 @@ import { canonicalizePayload }               from './payload.ts';
 import { resolveAlgorithm, resolvePayload }  from './resolve.ts';
 import { CoseSignature }                     from './signature.ts';
 import { checkChainLength, CoseCertificateChain,
-         CoseCertificateHash }               from './x5chain.ts';
+         CoseCertificateHash, x5chainOf,
+         x5tOf }                             from './x5chain.ts';
 import type { ChainValidationOptions }       from './x5chain.ts';
 import type { X509Certificate }              from './x509.ts';
 
@@ -438,13 +439,9 @@ export class CoseSign1 {
      */
     public get certificateChain(): CoseCertificateChain | null {
 
-        const value = this.protectedHeader.get(label(HeaderLabel.x5Chain)) ??
-                      this.unprotectedHeader.get(label(HeaderLabel.x5Chain));
+        const value = x5chainOf(this.protectedHeader, this.unprotectedHeader);
 
-        if (value === null)
-            return null;
-
-        return CoseCertificateChain.fromCbor(value);
+        return value === null ? null : CoseCertificateChain.fromCbor(value);
 
     }
 
@@ -456,13 +453,9 @@ export class CoseSign1 {
      */
     public get certificateThumbprint(): CoseCertificateHash | null {
 
-        const value = this.protectedHeader.get(label(HeaderLabel.x5T)) ??
-                      this.unprotectedHeader.get(label(HeaderLabel.x5T));
+        const value = x5tOf(this.protectedHeader, this.unprotectedHeader);
 
-        if (value === null)
-            return null;
-
-        return CoseCertificateHash.fromCbor(value);
+        return value === null ? null : CoseCertificateHash.fromCbor(value);
 
     }
 
@@ -486,86 +479,8 @@ export class CoseSign1 {
     public verifyWithCertificateChain(trustAnchors: readonly X509Certificate[],
                                       options:      CertificateChainVerifyOptions = {}): CertificateChainVerification {
 
-        const understood = [...(options.alsoUnderstood ?? []),
-                            label(HeaderLabel.x5Chain),
-                            label(HeaderLabel.x5T)];
-
-        const critical = verifyCriticalHeaderParameters(this.protectedHeader,
-                                                        this.unprotectedHeader,
-                                                        understood);
-
-        if (!critical.verified)
-            return critical;
-
-        // Count before reading: the DER of every certificate is parsed below.
-        const carried = this.protectedHeader.get(label(HeaderLabel.x5Chain)) ??
-                        this.unprotectedHeader.get(label(HeaderLabel.x5Chain));
-
-        if (carried?.type === 'array') {
-
-            const excess = checkChainLength(carried.items.length, options);
-
-            if (!excess.verified)
-                return excess;
-
-        }
-
-        let chain:      CoseCertificateChain | null;
-        let thumbprint: CoseCertificateHash  | null;
-
-        try {
-            chain       = this.certificateChain;
-            thumbprint  = this.certificateThumbprint;
-        }
-        catch (exception) {
-            return notVerified(exception instanceof Error ? exception.message : String(exception));
-        }
-
-        if (chain === null)
-            return notVerified('This COSE_Sign1 message carries no certificate chain!');
-
-        if (thumbprint !== null) {
-
-            const names = thumbprint.matches(chain.endEntity);
-
-            if (!names.verified)
-                return names;
-
-        }
-
-        const validated = chain.validate(trustAnchors, options);
-
-        if (!validated.verified)
-            return validated;
-
-        // An id-RSASSA-PSS key is for RSASSA-PSS and nothing else, whether
-        // or not its parameters name a hash [RFC 4055, Section 3.1]. Where
-        // they do, the key carries that PS* as well and `verify` holds the
-        // message to its hash below; where they do not, only the certificate
-        // knows. The scheme is asked first either way, so a message in the
-        // other scheme is refused for that and not for its hash.
-        if (chain.endEntity.restrictedToRsassaPss) {
-
-            const algorithm = resolveAlgorithm(this.protectedHeader,
-                                               this.unprotectedHeader,
-                                               options.expectedAlgorithm ?? null,
-                                               'This COSE_Sign1 message');
-
-            if (algorithm.ok && algorithm.value.family !== 'rsapss')
-                return notVerified(`The end-entity certificate '${chain.endEntity.subject.toString()}' restricts its key to RSASSA-PSS, and this message is signed with '${algorithm.value.name}', which is not RSASSA-PSS [RFC 4055, Section 3.1]!`);
-
-        }
-
-        // Whether the certified key is one this algorithm can verify with is
-        // the algorithm's question and not this one's: an EdDSA or an ML-DSA
-        // certificate is as good a binding as an elliptic curve one.
-        const signed = this.verify(chain.publicKey(),
-                                   { ...options, alsoUnderstood: understood });
-
-        if (!signed.verified)
-            return signed;
-
-        return { verified: true, signer: chain.endEntity };
+        return verifyCertifiedSigner(this, trustAnchors, options, 'This COSE_Sign1 message', (key, alsoUnderstood) =>
+            this.verify(key, { ...options, alsoUnderstood }));
 
     }
 
@@ -1009,3 +924,105 @@ function verifySignature(algorithm:  CoseAlgorithm,
 
 
 export { verifySignature };
+
+
+/** One signer: a COSE_Sign1 message, or one signature of a COSE_Sign message. */
+interface CertifiedSigner {
+    readonly protectedHeader:        CoseHeaders;
+    readonly unprotectedHeader:      CoseHeaders;
+    readonly certificateChain:       CoseCertificateChain | null;
+    readonly certificateThumbprint:  CoseCertificateHash  | null;
+}
+
+
+/**
+ * Walk the chain a signer carries to a trust anchor and verify with the key it
+ * ends in. `verify` checks the signature itself, and is told which header
+ * parameters have been processed here on behalf of a `crit`.
+ */
+export function verifyCertifiedSigner(signer:        CertifiedSigner,
+                                      trustAnchors:  readonly X509Certificate[],
+                                      options:       CertificateChainVerifyOptions,
+                                      what:          string,
+                                      verify:        (key: CoseKey, understood: readonly CborValue[]) => Verification): CertificateChainVerification {
+
+    const understood = [...(options.alsoUnderstood ?? []),
+                        label(HeaderLabel.x5Chain),
+                        label(HeaderLabel.x5T)];
+
+    const critical = verifyCriticalHeaderParameters(signer.protectedHeader,
+                                                    signer.unprotectedHeader,
+                                                    understood);
+
+    if (!critical.verified)
+        return critical;
+
+    // Count before reading: the DER of every certificate is parsed below.
+    const carried = x5chainOf(signer.protectedHeader, signer.unprotectedHeader);
+
+    if (carried?.type === 'array') {
+
+        const excess = checkChainLength(carried.items.length, options);
+
+        if (!excess.verified)
+            return excess;
+
+    }
+
+    let chain:      CoseCertificateChain | null;
+    let thumbprint: CoseCertificateHash  | null;
+
+    try {
+        chain       = signer.certificateChain;
+        thumbprint  = signer.certificateThumbprint;
+    }
+    catch (exception) {
+        return notVerified(exception instanceof Error ? exception.message : String(exception));
+    }
+
+    if (chain === null)
+        return notVerified(`${what} carries no certificate chain!`);
+
+    if (thumbprint !== null) {
+
+        const names = thumbprint.matches(chain.endEntity);
+
+        if (!names.verified)
+            return names;
+
+    }
+
+    const validated = chain.validate(trustAnchors, options);
+
+    if (!validated.verified)
+        return validated;
+
+    // An id-RSASSA-PSS key is for RSASSA-PSS and nothing else, whether
+    // or not its parameters name a hash [RFC 4055, Section 3.1]. Where
+    // they do, the key carries that PS* as well and `verify` holds the
+    // message to its hash below; where they do not, only the certificate
+    // knows. The scheme is asked first either way, so a message in the
+    // other scheme is refused for that and not for its hash.
+    if (chain.endEntity.restrictedToRsassaPss) {
+
+        const algorithm = resolveAlgorithm(signer.protectedHeader,
+                                           signer.unprotectedHeader,
+                                           options.expectedAlgorithm ?? null,
+                                           what);
+
+        if (algorithm.ok && algorithm.value.family !== 'rsapss')
+            return notVerified(`The end-entity certificate '${chain.endEntity.subject.toString()}' restricts its key to RSASSA-PSS, and this message is signed with '${algorithm.value.name}', which is not RSASSA-PSS [RFC 4055, Section 3.1]!`);
+
+    }
+
+    // Whether the certified key is one this algorithm can verify with is
+    // the algorithm's question and not this one's: an EdDSA or an ML-DSA
+    // certificate is as good a binding as an elliptic curve one.
+    const signed = verify(chain.publicKey(), understood);
+
+    if (!signed.verified)
+        return signed;
+
+    return { verified: true, signer: chain.endEntity };
+
+}
