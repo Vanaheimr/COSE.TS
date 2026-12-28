@@ -13,6 +13,13 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+### Fixed
+
+- `CoseKey.parse`, `X509Certificate.parse` and `decompressY` throw a `CoseError`
+  for a compressed point that does not exist on its curve or whose x coordinate
+  has the wrong width. They let the error of the elliptic curve library through,
+  usually a `RangeError`. Such a key was refused before as well.
+
 ### Changed
 
 - The lockfile moves to `@noble/post-quantum` 0.8.1, `@noble/curves` 2.5.2 and

@@ -135,6 +135,43 @@ describe('a COSE key', () => {
 
     });
 
+    it.each(ALL_CURVES.filter(isImplemented))('refuses a compressed point that $name does not have', curve => {
+
+        const width = curve.fieldSize!;
+        const parse = (x: Uint8Array): CoseKey => CoseKey.parse(cbor.map([
+            [cbor.int(KeyLabel.keyType), cbor.int(2)],
+            [cbor.int(KeyLabel.curve),   cbor.int(curve.id)],
+            [cbor.int(KeyLabel.x),       cbor.bytes(x)],
+            [cbor.int(KeyLabel.y),       cbor.bool(true)],
+        ]));
+
+        // About every second x has no point, so sixteen small ones hold both kinds.
+        const outcomes = Array.from({ length: 16 }, (_, index) => {
+            const x = new Uint8Array(width);
+            x[width - 1] = index + 1;
+            try {
+                expect(() => parse(x).publicKeyBytes()).not.toThrow();
+                return 'point';
+            }
+            catch {
+                expect(() => parse(x)).toThrow(CoseError);
+                expect(() => parse(x)).toThrow(/no point with the given x coordinate/u);
+                return 'none';
+            }
+        });
+
+        expect(new Set(outcomes)).toEqual(new Set(['point', 'none']));
+
+        // Not a field element at all, and the wrong width.
+        expect(() => parse(new Uint8Array(width).fill(0xff))).toThrow(CoseError);
+
+        for (const length of [0, width - 1, width + 1]) {
+            expect(() => parse(new Uint8Array(length))).toThrow(CoseError);
+            expect(() => parse(new Uint8Array(length))).toThrow(/bytes wide, including leading zeroes/u);
+        }
+
+    });
+
     it('is refused as a signing key when it carries no private half', () => {
 
         expect(() => CoseSign1.sign(new Uint8Array([1]), KEY_11.publicKey()))

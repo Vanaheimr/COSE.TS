@@ -204,18 +204,29 @@ export function publicKeyFor(curve: CoseCurve, privateKey: Uint8Array): Uint8Arr
  * A COSE key may carry `y` as a boolean rather than as a byte string, which
  * halves the size of the key. There are two points with any given x, and the
  * boolean says which of the two: the sign bit is the parity of y.
+ *
+ * For about half of all x there is no such point. The key usually comes from
+ * somebody else, so that is a malformed key and thus a `CoseError`.
  */
 export function decompressY(curve: CoseCurve, x: Uint8Array, oddY: boolean): Uint8Array {
 
-    const fieldSize  = curve.fieldSize ?? 0;
-    const compressed = new Uint8Array(1 + x.length);
+    const implementation = implementationOf(curve);
+    const fieldSize      = curve.fieldSize ?? 0;
+
+    if (x.length !== fieldSize)
+        throw new CoseError(`The x coordinate of a compressed point on the curve '${curve.name}' must be ${String(fieldSize)} bytes wide, including leading zeroes, but was ${String(x.length)} bytes wide!`);
+
+    const compressed = new Uint8Array(1 + fieldSize);
 
     compressed[0] = oddY ? 0x03 : 0x02;
     compressed.set(x, 1);
 
-    const uncompressed = implementationOf(curve).Point.fromBytes(compressed).toBytes(false);
-
-    return uncompressed.slice(1 + fieldSize);
+    try {
+        return implementation.Point.fromBytes(compressed).toBytes(false).slice(1 + fieldSize);
+    }
+    catch (cause) {
+        throw new CoseError(`There is no point with the given x coordinate on the curve '${curve.name}'!`, { cause });
+    }
 
 }
 
