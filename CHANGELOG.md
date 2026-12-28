@@ -23,6 +23,9 @@ refer to the original repository's history.
   for a private key that is zero or not below the group order. `publicKeyFor` does
   so for a private key of the wrong width as well. These cases also raised an
   error of the elliptic curve library.
+- A DER BIT STRING whose unused bits are not zero is refused, as X.690, Section
+  11.2.1 demands and COSE.RS does already. A certificate whose `keyUsage`
+  extension had such bits set was read as if they were zero.
 
 ### Changed
 

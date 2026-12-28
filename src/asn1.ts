@@ -375,6 +375,10 @@ export function derBitStringRaw(node: Asn1Node, what: string): { unusedBits: num
     if (unusedBits !== 0 && content.length === 1)
         throw new CoseError(`${what}: an empty DER BIT STRING must declare zero unused bits`);
 
+    // X.690, 11.2.1: otherwise one value would have several encodings.
+    if ((content[content.length - 1]! & ((1 << unusedBits) - 1)) !== 0)
+        throw new CoseError(`${what}: the unused bits of a DER BIT STRING must be zero`);
+
     return { unusedBits, bytes: content.subarray(1) };
 
 }

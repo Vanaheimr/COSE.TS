@@ -19,7 +19,7 @@
 import { describe, expect, it }  from 'vitest';
 
 import { cbor, CoseAlgorithms, CoseCertificateChain, CoseCertificateHash,
-         CoseError, curveByOid, CoseCurves, derBitString, derBoolean,
+         CoseError, curveByOid, CoseCurves, derBitString, derBitStringRaw, derBoolean,
          derInteger, derObjectIdentifier, DerReader, derString, derTime,
          oidOfCurve, signatureAlgorithmByOid,
          X509Certificate }       from '../src/index.ts';
@@ -67,6 +67,33 @@ describe('the DER bit string reader', () => {
 
     it('refuses an empty BIT STRING declaring unused bits it does not have', () => {
         expect(() => derBitString(node('030101'), 'test')).toThrow(CoseError);
+    });
+
+    it('takes unused bits that are zero and refuses any that is set', () => {
+
+        expect(derBitStringRaw(node('03020780'), 'test')).toEqual({ unusedBits: 7, bytes: unhex('80') });
+        expect(derBitStringRaw(node('030205A0'), 'test')).toEqual({ unusedBits: 5, bytes: unhex('A0') });
+
+        // Without unused bits, every bit of the last octet is a value.
+        expect(derBitString(node('030200FF'), 'test')).toEqual(unhex('FF'));
+
+        // The lowest and the highest unused bit, and only in the last octet.
+        for (const set of ['03020781', '030207C0', '030205B0', '03030480FF'])
+            expect(() => derBitStringRaw(node(set), 'test'), set).toThrow(/unused bits .* must be zero/);
+
+        expect(derBitStringRaw(node('030304FFF0'), 'test').bytes).toEqual(unhex('FFF0'));
+
+    });
+
+    it('refuses a certificate whose keyUsage sets an unused bit', () => {
+
+        const encoded = certificates.meter!;
+        const usage   = '0603551D0F0101FF0404030207';
+
+        expect(encoded.split(usage + '80')).toHaveLength(2);
+        expect(() => X509Certificate.parse(unhex(encoded.replace(usage + '80', usage + 'A0'))))
+            .toThrow(/keyUsage extension: the unused bits .* must be zero/);
+
     });
 
 });
