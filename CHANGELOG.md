@@ -19,6 +19,10 @@ refer to the original repository's history.
   for a compressed point that does not exist on its curve or whose x coordinate
   has the wrong width. They let the error of the elliptic curve library through,
   usually a `RangeError`. Such a key was refused before as well.
+- `CoseKey.fromPrivateScalar`, `publicKeyFor` and ECDSA signing throw a `CoseError`
+  for a private key that is zero or not below the group order. `publicKeyFor` does
+  so for a private key of the wrong width as well. These cases also raised an
+  error of the elliptic curve library.
 
 ### Changed
 

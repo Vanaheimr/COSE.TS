@@ -18,7 +18,7 @@ import { ALL_ALGORITHMS, ALL_CURVES, cbor,
          isImplemented,
          KEY_TYPE_AKP, KEY_TYPE_EC2, KEY_TYPE_OKP,
          KEY_TYPE_RSA, KEY_TYPE_SYMMETRIC,
-         KeyLabel }                          from '../src/index.ts';
+         KeyLabel, publicKeyFor }            from '../src/index.ts';
 import { CONTENT, hex, KEY_11, KEY_BILBO,
          unhex }                             from './vectors.ts';
 
@@ -169,6 +169,58 @@ describe('a COSE key', () => {
             expect(() => parse(new Uint8Array(length))).toThrow(CoseError);
             expect(() => parse(new Uint8Array(length))).toThrow(/bytes wide, including leading zeroes/u);
         }
+
+    });
+
+    it.each(ALL_CURVES.filter(isImplemented))('refuses a private key outside the group order of $name', curve => {
+
+        const width = curve.orderSize!;
+        const one   = new Uint8Array(width);
+        one[width - 1] = 1;
+
+        const valid = CoseKey.fromPrivateScalar(curve, one);
+
+        expect(valid.d).toEqual(one);
+
+        for (const scalar of [new Uint8Array(width), new Uint8Array(width).fill(0xff)]) {
+
+            expect(() => CoseKey.fromPrivateScalar(curve, scalar)).toThrow(CoseError);
+            expect(() => CoseKey.fromPrivateScalar(curve, scalar)).toThrow(/not within the group order/u);
+            expect(() => publicKeyFor(curve, scalar)).toThrow(CoseError);
+
+            // A key that was read rather than made is refused when it signs.
+            const algorithm = ALL_ALGORITHMS.find(each => each.curve === curve && each.family === 'ecdsa')!;
+            const parsed    = CoseKey.parse(cbor.map([
+                [cbor.int(KeyLabel.keyType),   cbor.int(2)],
+                [cbor.int(KeyLabel.algorithm), cbor.int(algorithm.id)],
+                [cbor.int(KeyLabel.curve),     cbor.int(curve.id)],
+                [cbor.int(KeyLabel.x),         cbor.bytes(valid.x!)],
+                [cbor.int(KeyLabel.y),         cbor.bytes(valid.y!)],
+                [cbor.int(KeyLabel.d),         cbor.bytes(scalar)],
+            ]));
+
+            expect(() => CoseSign1.sign(new Uint8Array([1]), parsed)).toThrow(CoseError);
+            expect(() => CoseSign1.sign(new Uint8Array([1]), parsed)).toThrow(/not within the group order/u);
+
+        }
+
+        for (const length of [0, width - 1, width + 1])
+            expect(() => publicKeyFor(curve, new Uint8Array(length).fill(1))).toThrow(CoseError);
+
+        // Leading zeroes may be missing, but not the whole key.
+        expect(CoseKey.fromPrivateScalar(curve, Uint8Array.of(1)).d).toEqual(one);
+        expect(() => CoseKey.fromPrivateScalar(curve, new Uint8Array(0))).toThrow(CoseError);
+
+    });
+
+    it('accepts private keys up to the group order and not the order itself', () => {
+
+        const order = unhex('ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551');
+        const last  = order.slice();
+        last[31]!--;
+
+        expect(CoseKey.fromPrivateScalar(CoseCurves.P256, last).d).toEqual(last);
+        expect(() => CoseKey.fromPrivateScalar(CoseCurves.P256, order)).toThrow(CoseError);
 
     });
 

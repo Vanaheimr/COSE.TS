@@ -92,6 +92,9 @@ interface EcdsaCurve {
     Point: {
         fromBytes(bytes: Uint8Array): { toBytes(isCompressed: boolean): Uint8Array };
     };
+    utils: {
+        isValidSecretKey(privateKey: Uint8Array): boolean;
+    };
 }
 
 
@@ -128,6 +131,23 @@ function implementationOf(curve: CoseCurve): EcdsaCurve {
 }
 
 
+/** The implementation of a curve, once the private key is known to fit it. */
+function implementationFor(curve: CoseCurve, privateKey: Uint8Array): EcdsaCurve {
+
+    const implementation = implementationOf(curve);
+    const orderSize      = curve.orderSize ?? 0;
+
+    if (privateKey.length !== orderSize)
+        throw new CoseError(`A private key on the curve '${curve.name}' must be ${String(orderSize)} bytes wide, including leading zeroes, but was ${String(privateKey.length)} bytes wide!`);
+
+    if (!implementation.utils.isValidSecretKey(privateKey))
+        throw new CoseError(`The private key is not within the group order of the curve '${curve.name}'!`);
+
+    return implementation;
+
+}
+
+
 /** The message digest an algorithm signs over. */
 export const digest = (algorithm: DigestAlgorithm, data: Uint8Array): Uint8Array =>
     HASHES[algorithm](data);
@@ -153,8 +173,8 @@ export function sign(curve:      CoseCurve,
                      messageHash: Uint8Array,
                      privateKey:  Uint8Array): Uint8Array {
 
-    return implementationOf(curve).sign(messageHash, privateKey,
-                                        { prehash: false, lowS: false });
+    return implementationFor(curve, privateKey).sign(messageHash, privateKey,
+                                                     { prehash: false, lowS: false });
 
 }
 
@@ -193,7 +213,7 @@ export function verify(curve:       CoseCurve,
  * The uncompressed public key `04 ‖ x ‖ y` belonging to a private key.
  */
 export function publicKeyFor(curve: CoseCurve, privateKey: Uint8Array): Uint8Array {
-    return implementationOf(curve).getPublicKey(privateKey, false);
+    return implementationFor(curve, privateKey).getPublicKey(privateKey, false);
 }
 
 
