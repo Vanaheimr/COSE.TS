@@ -1253,6 +1253,10 @@ function parseKeyUsage(value: Asn1Node, what: string): readonly boolean[] {
 
     outer.expectEnd();
 
+    // X.690, Section 11.2.2: a BIT STRING with a NamedBitList must omit trailing zero bits.
+    if (bytes.length > 0 && (bytes[bytes.length - 1]! & (1 << unusedBits)) === 0)
+        throw new CoseError(`${where}: a named DER BIT STRING must omit trailing zero bits`);
+
     const bits: boolean[] = [];
 
     for (let index = 0; index < bytes.length * 8 - unusedBits; index++)

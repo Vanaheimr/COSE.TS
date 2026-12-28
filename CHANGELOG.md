@@ -13,6 +13,12 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+### Fixed
+
+- A certificate whose `keyUsage` named BIT STRING contains trailing zero bits
+  (such as `03 02 06 80` or `03 03 00 80 00`) is refused, as X.690, Section
+  11.2.2 demands.
+
 ## [0.20.1] — 2026-12-28
 
 A patch. No export is added or removed. Malformed keys are refused with a

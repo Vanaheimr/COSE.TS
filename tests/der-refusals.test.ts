@@ -96,6 +96,52 @@ describe('the DER bit string reader', () => {
 
     });
 
+    it('refuses a certificate whose keyUsage has trailing zero bits [X.690, Section 11.2.2]', () => {
+
+        // Rebuild edwardsMeter with a different DER BIT STRING inside keyUsage.
+        const withKeyUsage = (bitStringHex: string): Uint8Array => {
+            const bytes = unhex(certificates.edwardsMeter!);
+            const needle = unhex('A320301E300C0603551D130101FF04023000300E0603551D0F0101FF040403020780');
+            const pos = bytes.findIndex((_, i) =>
+                i + needle.length <= bytes.length && needle.every((b, j) => bytes[i + j] === b));
+            expect(pos).toBeGreaterThan(0);
+
+            const replacement = unhex(bitStringHex);
+            const delta       = replacement.length - 4;
+            const extBlock    = unhex(
+                `A3${(0x20 + delta).toString(16).padStart(2, '0')}` +
+                `30${(0x1E + delta).toString(16).padStart(2, '0')}` +
+                '300C0603551D130101FF04023000' +
+                `30${(0x0E + delta).toString(16).padStart(2, '0')}` +
+                '0603551D0F0101FF' +
+                `04${(0x04 + delta).toString(16).padStart(2, '0')}` +
+                bitStringHex
+            );
+
+            const out = new Uint8Array(bytes.length + delta);
+            out.set(bytes.subarray(0, pos), 0);
+            out.set(extBlock, pos);
+            out.set(bytes.subarray(pos + needle.length), pos + extBlock.length);
+
+            const outerLen = ((out[2]! << 8) | out[3]!) + delta;
+            out[2] = (outerLen >> 8) & 0xFF;
+            out[3] = outerLen & 0xFF;
+            out[6] = (out[6]! + delta) & 0xFF;
+
+            return out;
+        };
+
+        // Valid controls: digitalSignature, digitalSignature+keyCertSign, digitalSignature+decipherOnly, empty.
+        for (const valid of ['03020780', '03020284', '0303078080', '030100'])
+            expect(() => X509Certificate.parse(withKeyUsage(valid)), valid).not.toThrow();
+
+        // Trailing zero bits in named BIT STRING must be refused.
+        for (const bad of ['03020680', '03020080', '0303008000', '0303078000', '03020700', '03020000'])
+            expect(() => X509Certificate.parse(withKeyUsage(bad)), bad)
+                .toThrow(/keyUsage extension: a named DER BIT STRING must omit trailing zero bits/);
+
+    });
+
 });
 
 
