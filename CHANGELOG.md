@@ -13,6 +13,13 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+## [0.20.1] — 2026-12-28
+
+A patch. No export is added or removed. Malformed keys are refused with a
+`CoseError` where an error of the elliptic curve library came through, and a
+certificate with a badly encoded bit string is no longer accepted. The codec
+stays at `@vanaheimr/metrological-cbor` 0.15.0.
+
 ### Fixed
 
 - `CoseKey.parse`, `X509Certificate.parse` and `decompressY` throw a `CoseError`
@@ -33,6 +40,8 @@ refer to the original repository's history.
   `@noble/hashes` 2.5.1. The published ranges already allow them and stay as they
   are. ML-DSA is rewritten for speed in 0.8.1. Its keys and signatures are
   byte-identical to those of 0.8.0 in a randomized comparison.
+- CI skips macOS with a warning when GitHub has no macOS runner free. A failure
+  on macOS still fails the run.
 
 ## [0.20.0] — 2026-12-22
 
