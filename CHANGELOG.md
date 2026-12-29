@@ -13,8 +13,11 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-29
+
 ### Tooling
 
+- Update `tsx` to 4.23.18.
 - Type checking and declaration generation use TypeScript 7.1 through
   `@typescript/native`. TypeDoc and typescript-eslint 8.79 still require
   the TypeScript 6 compiler API.
@@ -24,16 +27,6 @@ refer to the original repository's history.
 - A certificate whose `keyUsage` named BIT STRING contains trailing zero bits
   (such as `03 02 06 80` or `03 03 00 80 00`) is refused, as X.690, Section
   11.2.2 demands.
-
-## [0.20.1] — 2026-12-28
-
-A patch. No export is added or removed. Malformed keys are refused with a
-`CoseError` where an error of the elliptic curve library came through, and a
-certificate with a badly encoded bit string is no longer accepted. The codec
-stays at `@vanaheimr/metrological-cbor` 0.15.0.
-
-### Fixed
-
 - `CoseKey.parse`, `X509Certificate.parse` and `decompressY` throw a `CoseError`
   for a compressed point that does not exist on its curve or whose x coordinate
   has the wrong width. They let the error of the elliptic curve library through,
@@ -48,6 +41,9 @@ stays at `@vanaheimr/metrological-cbor` 0.15.0.
 
 ### Changed
 
+- The shared codec now requires `@vanaheimr/metrological-cbor` ^0.16.0.
+  The re-exported `cbor.int()` and `cbor.tag()` reject unsafe numbers with
+  `CborError`. Pass a `bigint` for large integers or tag numbers.
 - The lockfile moves to `@noble/post-quantum` 0.8.1, `@noble/curves` 2.5.2 and
   `@noble/hashes` 2.5.1. The published ranges already allow them and stay as they
   are. ML-DSA is rewritten for speed in 0.8.1. Its keys and signatures are

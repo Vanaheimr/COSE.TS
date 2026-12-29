@@ -39,6 +39,24 @@ Move the release notes from `[Unreleased]` into a dated section headed
 `## [X.Y.Z]` in [CHANGELOG.md](../CHANGELOG.md). Check the README as it will
 appear on npm. Use absolute links for files outside the tarball.
 
+## Test a coordinated codec release
+
+When the locked codec is awaiting publication, build and pack it first.
+Use that exact archive to populate npm's content cache before installing
+COSE dependencies. Pass the same path to the consumer test.
+
+```bash
+npm cache add "$CODEC_TGZ"
+npm ci --prefer-offline
+npm run verify
+npm run test:package -- "$CODEC_TGZ"
+```
+
+The consumer checks the archive against the lockfile and loads both packages
+from one installation. Publish the codec first. Compare its npm
+`dist.integrity` with the locked digest and repeat the normal checks below
+with a fresh npm cache before releasing COSE.
+
 ## Verify the versioned tree
 
 ```bash

@@ -6,7 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { CborError, CoseAlgorithms, CoseCurves, CoseError, CoseKey, CoseSign, CoseSign1 } from '@vanaheimr/cose';
+import { cbor, CborError, CoseAlgorithms, CoseCurves, CoseError, CoseKey, CoseSign, CoseSign1 } from '@vanaheimr/cose';
 
 const require = createRequire(import.meta.url);
 if (process.argv.includes('--minimum'))
@@ -14,7 +14,14 @@ if (process.argv.includes('--minimum'))
                  'Run this check on the exact Node.js minimum declared in package.json');
 assert.equal(require('@vanaheimr/cose').CoseSign1, CoseSign1);
 // One codec for both ways of loading it, or `instanceof CborError` fails across them.
-assert.equal(require('@vanaheimr/metrological-cbor').CborError, CborError);
+const shared = require('@vanaheimr/metrological-cbor');
+assert.equal(shared.CborError, CborError);
+assert.equal(shared.cbor, cbor);
+const inexact = Number('9007199254740993');
+for (const make of [() => cbor.int(inexact), () => cbor.tag(inexact, cbor.nullValue)])
+    assert.throws(make, error => error instanceof CborError && error.code === 'ERR_CBOR_UNENCODABLE');
+const exact = cbor.tag(9007199254740993n, cbor.int(9007199254740993n));
+assert.deepEqual(shared.cbor.decode(cbor.encode(exact)), exact);
 
 const key = CoseKey.fromPrivateScalar(CoseCurves.P256, new Uint8Array(32).fill(1),
                                       { algorithm: CoseAlgorithms.ESP256 });
