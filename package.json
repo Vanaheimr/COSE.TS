@@ -60,7 +60,7 @@
     "scripts": {
         "build": "npm run build:js && npm run build:types && npm run build:finish",
         "build:js": "tsup",
-        "build:types": "tsc -p tsconfig.build.json --emitDeclarationOnly",
+        "build:types": "node node_modules/@typescript/native/bin/tsc -p tsconfig.build.json --emitDeclarationOnly",
         "build:finish": "tsx scripts/finish-build.ts",
         "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
         "docs:api": "typedoc",
@@ -76,7 +76,7 @@
         "test:perf": "tsx scripts/performance.ts",
         "test:browser": "tsx scripts/browser-tests.ts",
         "test:fuzz": "vitest run tests/fuzz",
-        "typecheck": "tsc --noEmit && tsc -p tsconfig.browser.json",
+        "typecheck": "node node_modules/@typescript/native/bin/tsc --noEmit && node node_modules/@typescript/native/bin/tsc -p tsconfig.browser.json",
         "verify": "npm run typecheck && npm run lint && npm run build && npm run test && npm run docs:api",
         "prepublishOnly": "npm run verify"
     },
@@ -90,6 +90,7 @@
     "devDependencies": {
         "@eslint/js": "^10.0.1",
         "@types/node": "^26.6.6",
+        "@typescript/native": "npm:typescript@~7.1.2",
         "@vitest/coverage-v8": "^5.0.5",
         "esbuild": "^0.28.2",
         "eslint": "^10.14.0",
@@ -100,7 +101,7 @@
         "tsx": "^4.23.15",
         "typedoc": "^0.28.20",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.77.0",
+        "typescript-eslint": "^8.79.0",
         "vitest": "^5.0.5"
     },
     "overrides": {

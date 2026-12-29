@@ -13,6 +13,12 @@ refer to the original repository's history.
 
 ## [Unreleased]
 
+### Tooling
+
+- Type checking and declaration generation use TypeScript 7.1 through
+  `@typescript/native`. TypeDoc and typescript-eslint 8.79 still require
+  the TypeScript 6 compiler API.
+
 ### Fixed
 
 - A certificate whose `keyUsage` named BIT STRING contains trailing zero bits

@@ -33,9 +33,12 @@ try {
     copyFileSync('scripts/runtime-smoke.mjs', join(consumer, 'runtime-smoke.mjs'));
     node(consumer, 'runtime-smoke.mjs');
     copyFileSync('tests/consumers/v0.17.mts', join(consumer, 'consumer.mts'));
-    node(consumer, resolve('node_modules/typescript/bin/tsc'), '--strict', '--module', 'nodenext',
-         '--target', 'es2023', '--lib', 'es2023,dom', '--ignoreConfig', 'consumer.mts');
-    node(consumer, 'consumer.mjs');
+    // Check compatibility with both the classic API and the native compiler.
+    for (const compiler of ['typescript', '@typescript/native']) {
+        node(consumer, resolve('node_modules', compiler, 'bin/tsc'), '--strict', '--module', 'nodenext',
+             '--target', 'es2023', '--lib', 'es2023,dom', '--ignoreConfig', 'consumer.mts');
+        node(consumer, 'consumer.mjs');
+    }
 }
 finally {
     rmSync(consumer, { recursive: true, force: true });

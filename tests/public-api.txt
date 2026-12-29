@@ -430,8 +430,8 @@ DEFAULT_COSE_LIMITS: Required<CoseParseLimits>
 
 export DETERMINISTIC
 DETERMINISTIC: Readonly<{
-    readonly mapKeys: "sorted";
-    readonly floats: "shortest";
+    readonly mapKeys: 'sorted';
+    readonly floats: 'shortest';
 }>
 
 export DerReader
@@ -546,9 +546,9 @@ MAC_CONTEXT = "MAC"
 
 export MLDSA_PARAMETER_SETS
 MLDSA_PARAMETER_SETS: readonly [
-    "ML-DSA-44",
-    "ML-DSA-65",
-    "ML-DSA-87"
+    'ML-DSA-44',
+    'ML-DSA-65',
+    'ML-DSA-87'
 ]
 
 export MLDSA_SEED_SIZE
@@ -565,8 +565,8 @@ NO_BYTES: Uint8Array<ArrayBuffer>
 
 export PRESERVE
 PRESERVE: Readonly<{
-    readonly mapKeys: "preserve";
-    readonly floats: "preserve";
+    readonly mapKeys: 'preserve';
+    readonly floats: 'preserve';
 }>
 
 export RFC8152_COUNTERSIGNATURE_CONTEXT
