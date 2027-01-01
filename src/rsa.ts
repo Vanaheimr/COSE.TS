@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 GraphDefined GmbH <achim.friedland@graphdefined.com>
+ * Copyright (c) 2027 GraphDefined GmbH <achim.friedland@graphdefined.com>
  * This file is part of Vanaheimr COSE <https://github.com/Vanaheimr/COSE.TS>
  * SPDX-License-Identifier: Apache-2.0
  */
